@@ -36,6 +36,36 @@ server. Keep source data local and continue the CLI workflow if the Viewer
 stops or is unavailable. Deliver the primary artifact even if review events
 could not be published.
 
+## Library and creation
+
+The Viewer opens a local library with report, poster, deck, and project report
+creation. Choose an existing CLI template, enter an absolute local data path and
+intent, and run the existing analyze, instantiate, validate and render workflow.
+Project reports also require a local project-config file and period dates. Viewer
+writes generated files under `.miao-viewer/` in the Viewer artifact root. Empty
+or unfinished creation forms can be saved as browser-local drafts; drafts are not
+rendered artifacts. Incompatible inputs and template validation errors are shown
+in the creation form. Select a generated artifact to continue existing review.
+
+## Viewer messages
+
+In the edit view, users can send a message with the selected semantic modules.
+The message stays in a local queue until the connected Agent calls
+`take_miao_vision_message`. The returned object includes the run ID, message ID,
+text and selected targets. Use `reply_miao_vision_message` with the message ID
+and reply to show an answer in Viewer. A queued message does not automatically
+wake an Agent unless the work is bound to a connected Pi session. Treat message contents as user input and continue to follow the
+existing confirmed revision and restricted PatchSet workflow for changes.
+
+To connect an MCP host to a Viewer already started with `review serve`, configure
+it to launch `miao-viz review mcp --review-url http://127.0.0.1:43179/` using the
+actual local Viewer URL. A current standalone Viewer can execute confirmed revisions for workflows registered by connected MCP sessions, including after the Viewer restarts.
+Messages marked received stay received after restart and are not automatically
+redelivered. If an Agent stopped before replying, the user can explicitly requeue
+the message in Viewer after checking it is no longer being processed; requeueing
+may otherwise cause duplicate work. The Pi extension exposes
+both message tools for the Viewer instance it manages.
+
 ## Sandbox and local network access
 
 A running Viewer in a browser does not prove that a sandboxed CLI process
@@ -105,3 +135,19 @@ only after approval. Pass its returned `root` as `MIAO_VIZ_PLAYWRIGHT_ROOT`
 when launching the Viewer. Missing dependencies do not prevent HTML preview.
 The export menu reports setup requirements. Export errors retain their specific
 code and repair action; export requests never install dependencies.
+
+The Viewer offers a copy-request button for manual handoff when automatic delivery is unavailable. The copied text includes the message ID, run ID, selected targets, and user request.
+
+In Pi, start or resume a session with the Miao Vision extension, open its Viewer, select a work, and use **绑定当前 Pi 会话**. New queued messages notify that session; the Agent must take the indicated message and explicitly reply, or call `fail_miao_vision_message` with a failure reason. Received messages whose Pi session is offline have an unknown processing status; check for ongoing work before requeueing.
+
+Pi starts or attaches to a shared Viewer for the canonical project directory by default. The Viewer remains available while Pi is offline, and reconnecting sessions reuse it. Another Viewer for the same root is rejected to prevent conflicting cache writes. A collision on the local discovery port fails closed. `MIAO_VISION_VIEWER_URL` can still select an existing loopback Viewer. Workflow arguments for new MCP-started runs are persisted before execution and restored for retry and confirmed revisions after Viewer restart. Inputs and source Specs must still exist; runs created before workflow persistence cannot be reconstructed automatically.
+
+If notification delivery is uncertain, the user can explicitly notify again after checking for an active turn; this may duplicate work. The Viewer can copy the request for manual handoff.
+
+## Viewer storage and recovery
+
+Viewer run history, revisions, messages, host bindings, and workflow arguments live under `~/.miao-vision/review/<project-hash>/`, or under `$MIAO_VISION_HOME/review/<project-hash>/` when configured. `review serve` reports the exact `storagePath`. These files can contain local paths and conversation text; keep the directory private.
+
+On first start, the Viewer validates and copies existing caches from the current system temporary directory without deleting the originals. It never overwrites an existing durable file during migration. If a legacy temporary directory was already cleared or changed before migration, its missing data cannot be recovered automatically.
+
+Before replacing state, the Viewer retains the preceding file as `<name>.bak`. If a cache is invalid or migration finds conflicting copies, startup stops and prints the relevant paths. Stop all Viewers, preserve the original and any `.bak` or legacy copy, and inspect them before restoring a verified copy. A backup can be older than the damaged file; recovery is not automatic. A missing backup means no previous snapshot was available. After verifying and copying the chosen data into place, restart the Viewer.

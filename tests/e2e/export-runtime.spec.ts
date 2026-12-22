@@ -27,6 +27,7 @@ test('Viewer shows export setup requirements and preserves specific API errors',
     const metadata = await (await request.get(`${url}api/runs/export-fixture/export`)).json()
     expect(metadata.value.runtime).toMatchObject({ ok: false, code: 'EXPORT_MODULE_LOAD_FAILED' })
     await page.goto(url)
+    await page.locator('#openReview').click()
     await page.locator('#exportToggle').click()
     await expect(page.getByRole('button', { name: 'PNG · 需要设置' })).toBeVisible()
     const response = page.waitForResponse(res => res.url().endsWith('/export/png'))

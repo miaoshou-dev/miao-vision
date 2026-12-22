@@ -1,4 +1,7 @@
 import { test, expect } from '@playwright/test'
+import { readFileSync } from 'node:fs'
+
+const compatibility = JSON.parse(readFileSync(new URL('../../skills/miao-vision/cli-compatibility.json', import.meta.url), 'utf8'))
 
 test('landing page routes visitors into the first Report path', async ({ page }) => {
   await page.goto('/')
@@ -13,10 +16,20 @@ test('install router exposes one clear path per host', async ({ page }) => {
   await page.goto('/#install')
   const tabs = page.getByRole('tab')
   await expect(tabs).toHaveCount(4)
-  await tabs.getByText('纯 CLI').click()
-  await expect(page.getByRole('tabpanel')).toContainText('npm install -g @miao-vision/cli@0.6.0')
-  await expect(page.getByRole('tabpanel')).toContainText('miao-viz --version && which miao-viz')
-  await expect(page.getByRole('link', { name: '查看稳定 Release 和 checksum' })).toHaveAttribute('href', /releases\/download\/skill-v0\.6\.0/)
+  const options = [
+    { label: 'Codex 插件', command: '下载 miao-vision-plugin.zip，并通过 Codex Plugin 面板安装' },
+    { label: 'Claude Code 插件', command: 'claude plugin install miao-vision@miao-vision' },
+    { label: 'OpenClaw 技能', command: '下载并安装 miao-vision-skill.zip' },
+    { label: 'npx 技能', command: 'npx skills add miaoshou-dev/miao-vision -g -a codex -y' }
+  ] as const
+  for (const { label, command } of options) {
+    const tab = page.getByRole('tab', { name: label, exact: true })
+    await tab.click()
+    await expect(tab).toHaveAttribute('aria-selected', 'true')
+    const panel = page.getByRole('tabpanel', { name: label })
+    await expect(panel).toContainText(command)
+  }
+  await expect(page.getByRole('link', { name: '查看稳定版本与校验和' })).toHaveAttribute('href', `https://github.com/miaoshou-dev/miao-vision/releases/download/${compatibility.releaseTag}`)
 })
 
 test('primary actions remain usable at a 390px viewport', async ({ page }) => {

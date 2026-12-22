@@ -68,7 +68,7 @@ async function main(): Promise<void> {
         printJson(runArtifactCommand(args))
         return
       case 'review':
-        return runReviewCommand(args)
+        return await runReviewCommand(args)
       case 'diagnose':
         printJson(diagnoseEnvironment({ input: stringFlag(args, 'input'), output: stringFlag(args, 'output'), host: stringFlag(args, 'host'), requirePdf: args.flags['pdf'] === true }))
         return

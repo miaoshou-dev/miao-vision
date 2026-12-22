@@ -1,6 +1,8 @@
-import { existsSync } from 'node:fs'
+import { existsSync, realpathSync } from 'node:fs'
+import { createHash } from 'node:crypto'
 import { spawn, spawnSync } from 'node:child_process'
-import { dirname, resolve } from 'node:path'
+import { homedir } from 'node:os'
+import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL, fileURLToPath } from 'node:url'
 import { McpProcessClient } from './mcp-client.mjs'
 
@@ -32,10 +34,50 @@ export function resolveCli() {
   return { executable, version: version.status === 0 ? version.stdout.trim() : 'unknown' }
 }
 
+async function sharedViewer(cwd, executable, cli) {
+  const root = realpathSync(resolve(cwd))
+  const digest = createHash('sha256').update(root).digest()
+  const port = 20000 + digest.readUInt32BE(0) % 40000
+  const home = process.env.MIAO_VISION_HOME ? resolve(process.env.MIAO_VISION_HOME) : join(homedir(), '.miao-vision')
+  const storage = join(home, 'review', digest.toString('hex').slice(0, 16))
+  const discover = async () => {
+    let response
+    try { response = await fetch(`http://127.0.0.1:${port}/`, { signal: AbortSignal.timeout(500) }) }
+    catch { return undefined }
+    let identity
+    try { identity = await response.json() } catch { throw new Error('Viewer discovery port is occupied by another service.') }
+    if (identity?.service !== 'miao-vision-review' || identity.root !== root || !/^http:\/\/127\.0\.0\.1:\d+\/$/.test(identity.url)) throw new Error('Viewer discovery port belongs to another project or service.')
+    if (identity.storage !== storage) throw new Error(`The running Viewer uses a different storage location (${identity.storage ?? 'unknown'}). Stop it before changing MIAO_VISION_HOME.`)
+    try { if (!(await fetch(new URL('/api/health', identity.url), { signal: AbortSignal.timeout(500) })).ok) return undefined } catch { return undefined }
+    return identity.url
+  }
+  const existing = await discover()
+  if (existing) return existing
+  const invocation = cli.cliInvocation(executable, ['review', 'serve', '--port', '0', '--artifact-root', root])
+  const daemon = spawn(invocation.command, invocation.args, { cwd: root, detached: true, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, MIAO_VIZ_PLAYWRIGHT_ROOT: resolve(extensionDir, '..') } })
+  let detail = '', exited = false
+  daemon.stdout.on('data', chunk => { detail = (detail + String(chunk)).slice(-8000) })
+  daemon.stderr.on('data', chunk => { detail = (detail + String(chunk)).slice(-8000) })
+  daemon.on('error', error => { detail = error.message; exited = true })
+  daemon.on('exit', () => { exited = true })
+  daemon.stdout.unref?.(); daemon.stderr.unref?.(); daemon.unref()
+  for (let attempt = 0; attempt < 100; attempt++) {
+    await new Promise(resolveWait => setTimeout(resolveWait, 100))
+    const url = await discover()
+    if (url) return url
+    if (exited && attempt >= 10) break
+  }
+  let message = detail.trim()
+  try { const parsed = JSON.parse(message); message = parsed.message ?? parsed.error?.message ?? message } catch {}
+  throw new Error(`Unable to start the shared Miao Vision Viewer. ${message || 'Check the CLI and discovery port.'}`)
+}
+
 export async function startManagedMcp(cwd) {
   const cli = resolveCli()
   const helpers = await runtimeHelpers()
-  const invocation = helpers.cli.cliInvocation(cli.executable, ['review', 'mcp', '--port', '0', '--artifact-root', cwd])
+  const viewerUrl = process.env.MIAO_VISION_VIEWER_URL ?? await sharedViewer(cwd, cli.executable, helpers.cli)
+  const args = ['review', 'mcp', '--review-url', viewerUrl]
+  const invocation = helpers.cli.cliInvocation(cli.executable, args)
   const child = spawn(invocation.command, invocation.args, {
     cwd,
     stdio: ['pipe', 'pipe', 'pipe'],

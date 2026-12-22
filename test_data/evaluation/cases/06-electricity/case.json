@@ -1,0 +1,24 @@
+{
+  "id": "06-electricity",
+  "title": "爱荷华州发电来源",
+  "question": "这些发电来源哪些值得关注？",
+  "data_kind": "real_modified",
+  "source": "美国能源信息署数据，经 Vega Datasets 整理；人为移除可再生能源2001—2010年的记录，保留其余原始值。",
+  "source_url": "https://vega.github.io/vega-datasets/datasets/iowa_electricity/",
+  "license": "U.S. Government Dataset, public domain（见来源页）",
+  "retrieved_on": "2026-11-09",
+  "checks": [
+    "可再生能源只有7年，其他来源有17年，累计量不可直接比较",
+    "展示年度平均并说明可比性局限",
+    "发电量单位为千兆瓦时"
+  ],
+  "expected": {
+    "化石能源记录年数": 17,
+    "核能记录年数": 17,
+    "可再生能源记录年数": 7,
+    "化石能源年均千兆瓦时": 36478.17647058824,
+    "核能年均千兆瓦时": 4711.941176470588,
+    "可再生能源年均千兆瓦时": 17562.428571428572
+  },
+  "input_sha256": "b307c0eb5bebb6cc31d0d3022e14846c044a736e55e2add27f7ff9f79194ea7b"
+}

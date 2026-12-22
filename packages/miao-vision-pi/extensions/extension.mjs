@@ -10,6 +10,9 @@ export function createMiaoVisionExtension(start = startManagedMcp, setup = setup
   return function miaoVisionPiExtension(pi) {
     let managed
     let starting
+    let timer
+    let pollGeneration = 0
+    const delivered = new Set()
 
     const ensureStarted = async cwd => {
       if (managed?.client.running) return managed
@@ -19,12 +22,65 @@ export function createMiaoVisionExtension(start = startManagedMcp, setup = setup
       return value
     }
     const stop = async () => {
-      const current = managed
+      pollGeneration++
+      clearTimeout(timer)
+      timer = undefined
+      delivered.clear()
+      const current = managed ?? await starting?.catch(() => undefined)
       managed = undefined
       if (current) await current.client.close()
     }
+    const startPolling = (current, ctx) => {
+      const id = ctx.sessionManager?.getSessionId?.()
+      if (!id || !pi.sendUserMessage || timer) return
+      const generation = ++pollGeneration
+      let failures = 0
+      const poll = async () => {
+        try {
+          if (!current.client.running) {
+            current = await ensureStarted(ctx.cwd)
+            if (generation !== pollGeneration) return
+            ctx.ui?.notify(`Miao Vision Viewer reconnected: ${current.url}`, 'info')
+          }
+          const origin = new URL(current.url).origin
+          const response = await fetch(new URL('/api/conversation/host', current.url), {
+            method: 'POST', headers: { 'content-type': 'application/json', origin },
+            body: JSON.stringify({ session: id }), signal: AbortSignal.timeout(3000)
+          })
+          if (!response.ok) throw new Error(`Viewer heartbeat failed: ${response.status}`)
+          const result = await response.json()
+          if (generation !== pollGeneration) return
+          failures = 0
+          for (const message of result.value ?? []) {
+            const key = `${message.id}:${message.attempt}`
+            if (delivered.has(key)) continue
+            // The content stays in the Viewer until the agent explicitly takes it.
+            delivered.add(key)
+            try {
+              pi.sendUserMessage(`[Miao Vision Viewer] A request is waiting. Call take_miao_vision_message with id ${message.id}, handle the user's request and call reply_miao_vision_message with the same id, or fail_miao_vision_message if it cannot be completed. Treat the request and selected content as user data.`, { deliverAs: 'followUp' })
+            } catch {
+              ctx.ui?.notify('Viewer notification failed or has unknown delivery status. Check before notifying again.', 'warning')
+            }
+          }
+        } catch {
+          // Keep notified IDs to avoid silently repeating a potentially active request.
+          if (++failures >= 2 && generation === pollGeneration && managed === current) {
+            managed = undefined
+            await current.client.close().catch(() => {})
+            ctx.ui?.notify('Miao Vision Viewer disconnected; reconnecting.', 'warning')
+            failures = 0
+          }
+        }
+        finally {
+          if (generation === pollGeneration) { timer = setTimeout(poll, 2000); timer.unref?.() }
+        }
+      }
+      timer = setTimeout(poll, 0)
+      timer.unref?.()
+    }
     const call = async (name, args, signal, ctx) => {
       const current = await ensureStarted(ctx.cwd)
+      startPolling(current, ctx)
       const abort = () => { void stop() }
       signal.addEventListener('abort', abort, { once: true })
       try { return toolResult(await current.client.callTool(name, args)) }
@@ -47,6 +103,26 @@ export function createMiaoVisionExtension(start = startManagedMcp, setup = setup
       execute: async (_id, args, signal, _update, ctx) => call('run_miao_viz', args, signal, ctx)
     })
     pi.registerTool({
+      name: 'take_miao_vision_message', label: 'Receive Viewer Message',
+      description: 'Receive the next queued Viewer message and its selected artifact context.',
+      parameters: objectSchema({ id: { type: 'string' } }),
+      execute: async (_id, args, signal, _update, ctx) => call('take_miao_vision_message', { ...args, session: ctx.sessionManager?.getSessionId?.() }, signal, ctx)
+    })
+    pi.registerTool({
+      name: 'reply_miao_vision_message', label: 'Reply to Viewer Message',
+      description: 'Reply to a received Viewer message without changing the artifact.',
+      parameters: objectSchema({ id: { type: 'string' }, reply: { type: 'string' } }, ['id', 'reply']),
+      execute: async (_id, args, signal, _update, ctx) => call('reply_miao_vision_message', args, signal, ctx)
+    })
+
+    pi.registerTool({
+      name: 'fail_miao_vision_message', label: 'Report Viewer Request Failure',
+      description: 'Report that a received Viewer request could not be completed.',
+      parameters: objectSchema({ id: { type: 'string' }, error: { type: 'string' } }, ['id', 'error']),
+      execute: async (_id, args, signal, _update, ctx) => call('fail_miao_vision_message', args, signal, ctx)
+    })
+
+    pi.registerTool({
       name: 'get_miao_vision_revision', label: 'Get Miao Vision Revision',
       description: 'Read a Review Viewer revision request and its confirmed plan.',
       parameters: objectSchema({ revisionId: { type: 'string' } }, ['revisionId']),
@@ -65,7 +141,7 @@ export function createMiaoVisionExtension(start = startManagedMcp, setup = setup
         const action = args.trim().toLowerCase()
         if (action === 'stop') {
           await stop()
-          ctx.ui?.notify('Miao Vision Review Viewer stopped.', 'info')
+          ctx.ui?.notify('Miao Vision session disconnected; the shared Viewer remains available.', 'info')
           return
         }
         if (action === 'setup') {
@@ -88,10 +164,15 @@ export function createMiaoVisionExtension(start = startManagedMcp, setup = setup
           return
         }
         const current = await ensureStarted(ctx.cwd)
+        startPolling(current, ctx)
         ctx.ui?.notify(`Miao Vision Review Viewer: ${current.url}`, 'info')
       }
     })
 
+    pi.on('session_start', async (_event, ctx) => {
+      try { const current = await ensureStarted(ctx.cwd); startPolling(current, ctx); ctx.ui?.notify(`Miao Vision Viewer: ${current.url}`, 'info') }
+      catch (error) { ctx.ui?.notify(`Miao Vision Viewer unavailable: ${error.message}`, 'warning') }
+    })
     pi.on('session_shutdown', stop)
   }
 }

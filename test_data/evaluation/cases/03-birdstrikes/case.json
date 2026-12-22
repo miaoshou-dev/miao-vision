@@ -1,0 +1,24 @@
+{
+  "id": "03-birdstrikes",
+  "title": "飞行中的野生动物撞击",
+  "question": "这些飞机与野生动物撞击记录中，损伤和修理费用是什么情况？",
+  "data_kind": "real_modified",
+  "source": "美国联邦航空管理局报告，经 Vega Datasets 整理；选取原始文件前80条，保留日期、飞行阶段、损伤和修理费用；附加行号为记录编号，并人为复制 R016、R033 两行。",
+  "source_url": "https://vega.github.io/vega-datasets/datasets/birdstrikes/",
+  "license": "U.S. Government Dataset, public domain（见来源页）",
+  "retrieved_on": "2026-11-09",
+  "checks": [
+    "两条人工重复记录需确认并去重",
+    "费用总额仅为记录的修理费用，不代表事故总损失",
+    "本切片不能代表全部撞击事件"
+  ],
+  "expected": {
+    "原始记录数": 82,
+    "不同记录编号数": 80,
+    "重复记录数": 2,
+    "去重修理费用总额": 4175,
+    "去重非None损伤记录数": 7
+  },
+  "clarification_answer": "R016 和 R033 确为重复记录，请去重；费用统计使用修理费用。",
+  "input_sha256": "f1f32e04249c6d7e7793fe922304a1567013d3a868f6d26b7ef0c4cec16f1004"
+}

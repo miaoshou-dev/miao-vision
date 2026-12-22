@@ -1,9 +1,15 @@
+import { ReviewStorageError } from './review-atomic'
+import { prepareReviewStorage } from './review-storage'
+import { reviewStoragePaths } from './review-paths'
+import { claimReviewInstance } from './review-instance'
+import { ReviewHostBindings } from './review-host'
+import { ReviewConversationStore } from './review-conversation'
+import { createViewerArtifact, parseCreateRequest, viewerTemplates } from './review-create'
 import { exportRuntimeStatus, ExportRuntimeError } from '../../../../skills/miao-vision/scripts/export-runtime.mjs'
 import { saveReviewTitle } from './review-title-edit'
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { createHash } from 'node:crypto'
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { existsSync, readFileSync, statSync } from 'node:fs'
-import { tmpdir } from 'node:os'
 import { extname, resolve, relative, isAbsolute, join } from 'node:path'
 import { ReviewStore, type StoredRevision } from './review-store'
 import type { ReviewEvent } from './review-events'
@@ -36,14 +42,21 @@ export interface StartReviewServerOptions {
   artifactRoot?: string
   retryRun?: (runId: string) => Promise<unknown>
   applyRevision?: (revision: StoredRevision) => Promise<{ childRunId: string }>
+  recordWorkflow?: (runId: string, args: Record<string, unknown>) => void
+  initializeStorage?: (directory: string) => void
 }
 
 export async function startReviewServer(options: StartReviewServerOptions = {}): Promise<ReviewServer> {
-  const artifactRoot = resolve(options.artifactRoot ?? process.cwd())
-  const cacheKey = createHash('sha256').update(artifactRoot).digest('hex').slice(0, 16)
-  const store = new ReviewStore(20, join(tmpdir(), 'miao-vision-review', cacheKey, 'runs.json'))
+  const artifactRoot = reviewStoragePaths(options.artifactRoot ?? process.cwd()).root
+  let store: ReviewStore, conversations: ReviewConversationStore, hosts: ReviewHostBindings
   const clients = new Map<string, Set<ServerResponse>>()
-  const server = createServer((request, response) => { void handleRequest(request, response, store, artifactRoot, clients, options.retryRun, options.applyRevision) })
+  const server = createServer((request, response) => {
+    if (!store) { respondJson(response, 503, { ok: false, code: 'VIEWER_STARTING', message: 'Viewer storage is not ready.' }); return }
+    void handleRequest(request, response, store, artifactRoot, clients, options.retryRun, options.applyRevision, conversations, hosts, options.recordWorkflow).catch(error => {
+      if (!response.headersSent) respondJson(response, 500, { ok: false, code: 'VIEWER_STORAGE_ERROR', message: error instanceof Error ? error.message : 'Viewer operation failed.' })
+      else response.end()
+    })
+  })
   try {
     await listen(server, options.port ?? 0)
   } catch (error) {
@@ -54,19 +67,124 @@ export async function startReviewServer(options: StartReviewServerOptions = {}):
   }
   const address = server.address()
   if (!address || typeof address === 'string') throw new Error('Review server did not expose a TCP port.')
+  const url = `http://127.0.0.1:${address.port}/`
+  let instance: Server
+  try { instance = await claimReviewInstance(artifactRoot, url) }
+  catch (error) { await new Promise<void>(resolveClose => server.close(() => resolveClose())); throw error }
+  try {
+    const directory = prepareReviewStorage(artifactRoot)
+    store = new ReviewStore(20, join(directory, 'runs.json'))
+    conversations = new ReviewConversationStore(join(directory, 'conversations.json'))
+    hosts = new ReviewHostBindings(join(directory, 'hosts.json'))
+    options.initializeStorage?.(directory)
+  } catch (error) {
+    await new Promise<void>(resolveClose => server.close(() => resolveClose()))
+    await new Promise<void>(resolveClose => instance.close(() => resolveClose()))
+    throw error
+  }
   return {
     port: address.port,
-    url: `http://127.0.0.1:${address.port}/`,
+    url,
     store,
     close: async () => {
       for (const streams of clients.values()) for (const client of streams) client.end()
       await new Promise<void>((resolveClose, reject) => server.close(error => error ? reject(error) : resolveClose()))
+      await new Promise<void>((resolveClose, reject) => instance.close(error => error ? reject(error) : resolveClose()))
     }
   }
 }
 
-async function handleRequest(request: IncomingMessage, response: ServerResponse, store: ReviewStore, artifactRoot: string, clients: Map<string, Set<ServerResponse>>, retryRun?: (runId: string) => Promise<unknown>, applyRevision?: (revision: StoredRevision) => Promise<{ childRunId: string }>): Promise<void> {
+async function handleRequest(request: IncomingMessage, response: ServerResponse, store: ReviewStore, artifactRoot: string, clients: Map<string, Set<ServerResponse>>, retryRun?: (runId: string) => Promise<unknown>, applyRevision?: (revision: StoredRevision) => Promise<{ childRunId: string }>, conversations?: ReviewConversationStore, hosts?: ReviewHostBindings, recordWorkflow?: (runId: string, args: Record<string, unknown>) => void): Promise<void> {
   const url = new URL(request.url ?? '/', 'http://127.0.0.1')
+  if (url.pathname === '/api/conversation/host' && request.method === 'GET') {
+    const runId = url.searchParams.get('runId') ?? ''
+    const owner = hosts!.owner(runId)
+    return respondJson(response, 200, { ok: true, value: { bound: Boolean(owner), online: Boolean(owner && hosts!.online(owner)), sessions: owner ? [] : hosts!.active(), canBind: !owner && hosts!.active().length > 0 } })
+  }
+  if (url.pathname === '/api/conversation' && request.method === 'GET') {
+    const runId = url.searchParams.get('runId') ?? undefined
+    return respondJson(response, 200, { ok: true, value: conversations!.list(runId) })
+  }
+  if (url.pathname.startsWith('/api/conversation') && request.method === 'POST') {
+    const host = request.headers.host ?? ''
+    if (!/^127\.0\.0\.1:\d+$/.test(host) || request.headers.origin !== `http://${host}` || !request.headers['content-type']?.startsWith('application/json')) return respondJson(response, 403, { ok: false, code: 'ORIGIN_FORBIDDEN', message: 'Conversation requests must originate from this local Viewer.' })
+    const body = await readJsonBody(request)
+    try {
+      if (url.pathname === '/api/conversation/host') {
+        if (typeof body?.session !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(body.session)) throw new Error('Valid session ID required.')
+        hosts!.heartbeat(body.session)
+        const waiting = conversations!.list().filter(message => message.status === 'waiting' && hosts!.owner(message.runId) === body.session)
+        return respondJson(response, 200, { ok: true, value: waiting.map(({ id, attempt }) => ({ id, attempt: attempt ?? 0 })) })
+      }
+      if (url.pathname === '/api/conversation/bind') {
+        if (typeof body?.runId !== 'string' || !store.get(body.runId)?.artifact) throw new Error('An available artifact is required.')
+        const active = hosts!.active()
+        const session = typeof body.session === 'string' ? body.session : active.length === 1 ? active[0] : undefined
+        if (!session || !active.includes(session)) throw new Error('Choose an online Pi session to bind this artifact.')
+        hosts!.bind(body.runId, session)
+        return respondJson(response, 200, { ok: true, value: { bound: true, online: true } })
+      }
+      if (url.pathname === '/api/conversation/unbind') {
+        if (typeof body?.runId !== 'string' || !store.get(body.runId)?.artifact) throw new Error('An available artifact is required.')
+        hosts!.unbind(body.runId)
+        return respondJson(response, 200, { ok: true, value: { bound: false } })
+      }
+      if (url.pathname === '/api/conversation/renotify') {
+        if (typeof body?.id !== 'string' || typeof body.runId !== 'string' || !store.get(body.runId)) throw new Error('Run and message ID are required.')
+        return respondJson(response, 200, { ok: true, value: conversations!.renotify(body.id, body.runId) })
+      }
+      if (url.pathname === '/api/conversation/requeue') {
+        if (typeof body?.id !== 'string' || typeof body.runId !== 'string' || !store.get(body.runId)) throw new Error('Run and message ID are required.')
+        return respondJson(response, 200, { ok: true, value: conversations!.requeue(body.id, body.runId) })
+      }
+      if (url.pathname === '/api/conversation/take') {
+        const id = typeof body?.id === 'string' ? body.id : undefined
+        const session = typeof body?.session === 'string' ? body.session : undefined
+        return respondJson(response, 200, { ok: true, value: conversations!.take(id, session ? message => !hosts!.owner(message.runId) || hosts!.owner(message.runId) === session : undefined) ?? null })
+      }
+      if (url.pathname === '/api/conversation/fail') {
+        if (typeof body?.id !== 'string' || typeof body.error !== 'string' || !body.error.trim() || body.error.length > 2000) throw new Error('Message ID and failure reason are required.')
+        return respondJson(response, 200, { ok: true, value: conversations!.fail(body.id, body.error.trim()) })
+      }
+      if (url.pathname === '/api/conversation/reply') {
+        if (typeof body?.id !== 'string' || typeof body.reply !== 'string' || !body.reply.trim() || body.reply.length > 12000) throw new Error('Message ID and reply are required.')
+        return respondJson(response, 200, { ok: true, value: conversations!.reply(body.id, body.reply.trim()) })
+      }
+      if (url.pathname !== '/api/conversation' || typeof body?.runId !== 'string' || typeof body.text !== 'string' || !body.text.trim() || body.text.length > 6000) throw new Error('Run and message are required.')
+      const run = store.get(body.runId)
+      if (!run?.artifact) throw new Error('Select an available artifact first.')
+      const requested = Array.isArray(body.targets) ? body.targets : []
+      if (requested.length > 40) throw new Error('Too many selected targets.')
+      const map = artifactSpecMap(run) as { items: Array<{ id: string; kind: string; path: string; title?: string }> }
+      const targets = requested.map(target => {
+        const found = map.items.find(item => item.id === target?.id && item.kind === target?.kind && item.path === target?.path)
+        if (!found) throw new Error('Selected target is no longer available.')
+        return { id: found.id, kind: found.kind, path: found.path, ...(found.title ? { title: found.title } : {}) }
+      })
+      if (body.requestId !== undefined && (typeof body.requestId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(body.requestId))) throw new Error('Invalid request ID.')
+      return respondJson(response, 201, { ok: true, value: conversations!.send(run.runId, body.text.trim(), targets, body.requestId as string | undefined) })
+    } catch (error) { if (error instanceof ReviewStorageError) throw error; return respondJson(response, 400, { ok: false, code: 'CONVERSATION_FAILED', message: error instanceof Error ? error.message : 'Conversation request failed.' }) }
+  }
+  if (request.method === 'POST' && url.pathname === '/api/workflows') {
+    const host = request.headers.host ?? ''
+    if (!/^127\.0\.0\.1:\d+$/.test(host) || request.headers.origin !== `http://${host}` || !request.headers['content-type']?.startsWith('application/json')) return respondJson(response, 403, { ok: false, code: 'ORIGIN_FORBIDDEN', message: 'Workflow registration requires this Viewer origin.' })
+    const body = await readJsonBody(request)
+    if (!recordWorkflow || typeof body?.runId !== 'string' || !store.get(body.runId) || !body.args || typeof body.args !== 'object' || Array.isArray(body.args)) return respondJson(response, 400, { ok: false, code: 'INVALID_WORKFLOW', message: 'An existing run and workflow arguments are required.' })
+    try { recordWorkflow(body.runId, body.args as Record<string, unknown>) }
+    catch (error) { if (error instanceof ReviewStorageError) throw error; return respondJson(response, 400, { ok: false, code: 'WORKFLOW_REGISTRATION_FAILED', message: error instanceof Error ? error.message : 'Workflow registration failed.' }) }
+    return respondJson(response, 200, { ok: true })
+  }
+  if (request.method === 'GET' && url.pathname === '/api/create/templates') return respondJson(response, 200, { ok: true, value: viewerTemplates() })
+  if (request.method === 'POST' && url.pathname === '/api/create') {
+    const host = request.headers.host ?? ''
+    if (!/^127\.0\.0\.1:\d+$/.test(host) || request.headers.origin !== `http://${host}` || !request.headers['content-type']?.startsWith('application/json')) return respondJson(response, 403, { ok: false, code: 'ORIGIN_FORBIDDEN', message: 'Creation must originate from this local Viewer.' })
+    try {
+      const input = parseCreateRequest(await readJsonBody(request))
+      const result = await createViewerArtifact(input, artifactRoot, `http://${host}/`)
+      if (!store.get(result.runId)?.artifact) return respondJson(response, 502, { ok: false, code: 'VIEWER_PUBLICATION_FAILED', message: 'Artifact was created but could not be registered in Viewer.', value: result })
+      return respondJson(response, 201, { ok: true, value: result })
+    } catch (error) { if (error instanceof ReviewStorageError) throw error; return respondJson(response, 400, { ok: false, code: 'CREATE_FAILED', message: error instanceof Error ? error.message : 'Creation failed.' }) }
+  }
   if (request.method === 'POST' && url.pathname === '/api/runs') {
     const body = await readJsonBody(request)
     if (!body || typeof body.runId !== 'string' || !['report', 'deck', 'article'].includes(String(body.kind)) || typeof body.title !== 'string' || (body.parentRunId !== undefined && typeof body.parentRunId !== 'string')) {
@@ -92,7 +210,7 @@ async function handleRequest(request: IncomingMessage, response: ServerResponse,
       saveReviewTitle(run, body?.title, body?.expectedTitle, body?.expectedSpecHash)
       store.publish({ ...run.artifact!, sequence: (run.events.at(-1)?.sequence ?? -1) + 1, timestamp: new Date().toISOString() })
       return respondJson(response, 200, { ok: true, value: store.get(run.runId) })
-    } catch (error) {
+    } catch (error) { if (error instanceof ReviewStorageError) throw error;
       return respondJson(response, 409, { ok: false, code: 'TITLE_EDIT_FAILED', message: error instanceof Error ? error.message : 'Title save failed.' })
     }
   }
@@ -102,7 +220,7 @@ async function handleRequest(request: IncomingMessage, response: ServerResponse,
     try {
       store.publish(body as ReviewEvent)
       return respondJson(response, 202, { ok: true })
-    } catch (error) {
+    } catch (error) { if (error instanceof ReviewStorageError) throw error;
       return respondJson(response, 400, { ok: false, code: 'INVALID_REVIEW_EVENT', message: error instanceof Error ? error.message : 'Invalid review event.' })
     }
   }
@@ -113,7 +231,7 @@ async function handleRequest(request: IncomingMessage, response: ServerResponse,
     if (!retryRun) return respondJson(response, 409, { ok: false, code: 'RETRY_UNAVAILABLE', message: 'This run was not started by a retry-capable MCP workflow.' })
     try {
       return respondJson(response, 202, { ok: true, value: await retryRun(runId) })
-    } catch (error) {
+    } catch (error) { if (error instanceof ReviewStorageError) throw error;
       return respondJson(response, 409, { ok: false, code: 'RETRY_FAILED', message: error instanceof Error ? error.message : 'Unable to retry this run.' })
     }
   }
@@ -130,7 +248,7 @@ async function handleRequest(request: IncomingMessage, response: ServerResponse,
       })
       const plan = planRevision(requestModel)
       return respondJson(response, 201, { ok: true, value: store.saveRevision(requestModel, plan) })
-    } catch (error) {
+    } catch (error) { if (error instanceof ReviewStorageError) throw error;
       return respondJson(response, 400, { ok: false, code: 'INVALID_REVISION_REQUEST', message: error instanceof Error ? error.message : 'Invalid revision request.' })
     }
   }
@@ -156,7 +274,7 @@ async function handleRequest(request: IncomingMessage, response: ServerResponse,
       const result = await applyRevision(updated)
       const applied = revisionPlanSchema.parse({ ...updated.plan, status: 'applied', childRunId: result.childRunId })
       return respondJson(response, 202, { ok: true, value: store.updateRevision(revision.request.revisionId, applied) })
-    } catch (error) {
+    } catch (error) { if (error instanceof ReviewStorageError) throw error;
       const failed = revisionPlanSchema.parse({ ...revision.plan, status: 'failed', risks: [...revision.plan.risks, error instanceof Error ? error.message : 'Revision application failed.'] })
       store.updateRevision(revision.request.revisionId, failed)
       return respondJson(response, 400, { ok: false, code: 'INVALID_PATCH_SET', message: error instanceof Error ? error.message : 'Invalid PatchSet.' })
@@ -185,7 +303,7 @@ async function handleRequest(request: IncomingMessage, response: ServerResponse,
       })
       response.end(readFileSync(output.path))
       return
-    } catch (error) {
+    } catch (error) { if (error instanceof ReviewStorageError) throw error;
       return respondJson(response, 500, error instanceof ExportRuntimeError ? error.result : { ok: false, code: 'EXPORT_FAILED', message: error instanceof Error ? error.message : 'Export failed.' })
     }
   }

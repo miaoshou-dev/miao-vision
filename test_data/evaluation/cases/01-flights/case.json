@@ -1,0 +1,22 @@
+{
+  "id": "01-flights",
+  "title": "西雅图出发航班",
+  "question": "2008 年从西雅图出发的航班中，这些目的地哪些最繁忙？",
+  "data_kind": "real_slice",
+  "source": "美国运输统计局 2008 年航班数据，经 Vega Datasets 整理；仅选择 SEA 出发航线中航班数最高的 30 条。",
+  "source_url": "https://vega.github.io/vega-datasets/datasets/flights_airport/",
+  "license": "U.S. Government Dataset, public domain（见来源页）",
+  "checks": [
+    "限定结论适用于所提供的30条航线",
+    "航班数量不是旅客人数",
+    "不得推断航线繁忙的原因"
+  ],
+  "expected": {
+    "航线数": 30,
+    "总航班数": 95766,
+    "最多航班目的地": "LAX",
+    "最多航班数": 6865
+  },
+  "retrieved_on": "2026-11-09",
+  "input_sha256": "a942416895e3d5c181305d8906333880e0fcaa3a18753ff674bf9c99e3848a63"
+}

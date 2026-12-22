@@ -1,6 +1,7 @@
 export const reviewUiMarkup = `
 <div class="app">
 <aside class="sidebar">
+  <button class="back-home" id="backHome" type="button">← 返回作品库</button>
   <div class="brand"><div class="mark">mv</div><div><div class="brand-name">Miao Vision</div><div class="brand-sub">Review Viewer</div></div></div>
   <div><div class="side-section-label" data-i18n="project">当前产物</div><div class="project"><select id="artifactSelect" aria-label="选择交付物" data-i18n-aria="chooseArtifact"></select><b>区域销售表现报告</b><small>Report · 45 行数据 · 本地文件</small></div></div>
   <div><div class="side-section-label"><span data-i18n="history">版本记录</span><span id="versionCount" style="float:right">0 个版本</span></div><div class="versions" id="versionList"></div></div>

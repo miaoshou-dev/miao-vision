@@ -1,0 +1,83 @@
+record_id,date,phase,damage,repair_cost
+R001,1990-01-08,Climb,None,0
+R002,1990-01-09,Approach,None,0
+R003,1990-01-11,Take-off run,None,0
+R004,1990-01-11,Take-off run,Substantial,0
+R005,1990-01-12,Climb,None,0
+R006,1990-02-02,Take-off run,None,0
+R007,1990-02-06,Climb,None,0
+R008,1990-02-22,Approach,None,0
+R009,1990-03-01,Climb,None,0
+R010,1990-03-02,Take-off run,None,0
+R011,1990-03-03,Climb,Medium,0
+R012,1990-03-08,Approach,None,0
+R013,1990-03-09,Approach,None,0
+R014,1990-03-09,Approach,None,0
+R015,1990-03-09,Take-off run,None,0
+R016,1990-03-13,Approach,None,4175
+R017,1990-03-19,Approach,None,0
+R018,1990-03-22,Climb,Minor,0
+R019,1990-04-04,Approach,None,0
+R020,1990-04-07,Take-off run,Substantial,0
+R021,1990-04-07,Take-off run,None,0
+R022,1990-04-09,Approach,None,0
+R023,1990-04-15,Climb,None,0
+R024,1990-04-16,Climb,None,0
+R025,1990-04-18,Take-off run,None,0
+R026,1990-04-19,Approach,None,0
+R027,1990-04-19,Take-off run,None,0
+R028,1990-04-19,Approach,None,0
+R029,1990-04-20,Approach,None,0
+R030,1990-04-23,Approach,None,0
+R031,1990-04-23,Take-off run,None,0
+R032,1990-04-24,Approach,None,0
+R033,1990-04-25,Approach,None,0
+R034,1990-04-25,Approach,None,0
+R035,1990-04-26,Approach,None,0
+R036,1990-04-27,Climb,None,0
+R037,1990-04-27,Approach,None,0
+R038,1990-04-28,Approach,None,0
+R039,1990-04-29,Approach,Medium,0
+R040,1990-04-30,Take-off run,Substantial,0
+R041,1990-05-01,Climb,None,0
+R042,1990-05-01,Approach,None,0
+R043,1990-05-02,Approach,None,0
+R044,1990-05-03,Descent,None,0
+R045,1990-05-05,Approach,None,0
+R046,1990-05-05,Approach,None,0
+R047,1990-05-05,Approach,None,0
+R048,1990-05-07,Descent,Minor,0
+R049,1990-05-07,Descent,None,0
+R050,1990-05-08,Approach,None,0
+R051,1990-05-08,Take-off run,None,0
+R052,1990-05-10,Approach,None,0
+R053,1990-05-10,Approach,None,0
+R054,1990-05-11,Climb,None,0
+R055,1990-05-13,Approach,None,0
+R056,1990-05-13,Approach,None,0
+R057,1990-05-13,Climb,None,0
+R058,1990-05-13,Landing Roll,None,0
+R059,1990-05-14,Descent,None,0
+R060,1990-05-14,Approach,None,0
+R061,1990-05-15,Take-off run,None,0
+R062,1990-05-15,Climb,None,0
+R063,1990-05-15,Landing Roll,None,0
+R064,1990-05-15,Landing Roll,None,0
+R065,1990-05-16,Landing Roll,None,0
+R066,1990-05-16,Approach,None,0
+R067,1990-05-18,Approach,None,0
+R068,1990-05-19,Approach,None,0
+R069,1990-05-20,Approach,None,0
+R070,1990-05-22,Approach,None,0
+R071,1990-05-22,Approach,None,0
+R072,1990-05-23,Take-off run,None,0
+R073,1990-05-24,Approach,None,0
+R074,1990-05-24,Approach,None,0
+R075,1990-05-26,Descent,None,0
+R076,1990-05-26,Take-off run,None,0
+R077,1990-05-26,Climb,None,0
+R078,1990-05-26,Approach,None,0
+R079,1990-05-27,Approach,None,0
+R080,1990-05-27,Climb,None,0
+R016,1990-03-13,Approach,None,4175
+R033,1990-04-25,Approach,None,0

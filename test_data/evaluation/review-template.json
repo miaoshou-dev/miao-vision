@@ -1,0 +1,24 @@
+{
+  "case_id": "",
+  "date": "",
+  "cli_version": "",
+  "agent_and_model": "",
+  "settings": "",
+  "clarification_rounds": 0,
+  "agent_self_repair_rounds": 0,
+  "user_revision_rounds": 0,
+  "new_request_rounds": 0,
+  "first": {
+    "artifact": "",
+    "facts": [],
+    "severe_errors": [],
+    "scores": { "correctness": null, "evidence": null, "task_and_presentation": null }
+  },
+  "final": {
+    "artifact": "",
+    "facts": [],
+    "severe_errors": [],
+    "scores": { "correctness": null, "evidence": null, "task_and_presentation": null }
+  },
+  "notes": ""
+}

@@ -56,7 +56,17 @@
     "test:media-runtime": "node --test skills/miao-vision/scripts/ai-media-runtime.test.mjs",
     "validate:plugin": "node scripts/validate-plugin-release.mjs",
     "validate:install-manifest": "node scripts/generate-install-manifest.mjs",
-    "prepare": "husky"
+    "prepare": "husky",
+    "eval:report": "npm run build:cli && node scripts/evaluate-report-corpus.mjs",
+    "eval:gold": "node --test scripts/evaluation-gold.test.mjs",
+    "eval:project": "npm run build:cli && node --test scripts/evaluation-project.test.mjs",
+    "eval:recurring": "npm run build:cli && node --test scripts/evaluation-recurring.test.mjs",
+    "eval:adaptive": "npm run build:cli && node scripts/evaluate-adaptive.mjs",
+    "eval:prepare": "node scripts/prepare-evaluation.mjs",
+    "eval:prepare:test": "node --test scripts/prepare-evaluation.test.mjs",
+    "eval:summarize": "node scripts/summarize-evaluation.mjs",
+    "eval:summarize:test": "node --test scripts/summarize-evaluation.test.mjs",
+    "eval:audit:test": "node --test scripts/evaluation-audit.test.mjs"
   },
   "devDependencies": {
     "@playwright/test": "^1.57.0",

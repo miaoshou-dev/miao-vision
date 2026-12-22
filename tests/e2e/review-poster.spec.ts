@@ -25,6 +25,7 @@ test('poster modules select their preview and the hero title saves to Spec and H
   try {
     await cli(['render', 'report', '--input', input, '--spec', spec, '--context', context, '--output', html, '--review-url', server.url, '--review-run-id', 'poster-edit'])
     await page.goto(server.url)
+    await page.locator('#openReview').click()
     await page.locator('[data-screen="edit"]').click()
     const frame = page.frameLocator('#editReport iframe')
     await expect(page.locator('#targets')).toContainText('海报标题')

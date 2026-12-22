@@ -1,0 +1,23 @@
+{
+  "id": "07-employment",
+  "title": "美国就业变化",
+  "question": "2009 年美国非农就业人数如何变化？",
+  "data_kind": "real_slice",
+  "source": "美国劳工统计局 Current Employment Statistics，经 Vega Datasets 整理；选取 2009 年月份和非农就业人数，单位为千人，已季节调整。",
+  "source_url": "https://vega.github.io/vega-datasets/datasets/us_employment/",
+  "license": "U.S. Government Dataset, public domain（见来源页）",
+  "checks": [
+    "非农人数是各月存量，不应对月份求和",
+    "说明千人为单位及季节调整",
+    "不根据单一序列推断变化原因"
+  ],
+  "expected": {
+    "月份数": 12,
+    "一月非农就业千人": 134055,
+    "十二月非农就业千人": 129781,
+    "一年变化千人": -4274,
+    "最低值千人": 129781
+  },
+  "retrieved_on": "2026-11-09",
+  "input_sha256": "62b193275d35c473a28c1d318fee67c3ad8ba63df39e83d5da10c4a87221b3b8"
+}

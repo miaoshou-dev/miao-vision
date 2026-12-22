@@ -242,13 +242,14 @@ Options:
 
 Start the stdio MCP server and the local Review Viewer. JSON-RPC is written to stdout and
 diagnostics are written to stderr. The MCP server exposes
-open_miao_vision_viewer, run_miao_viz, get_miao_vision_revision, and
-apply_miao_vision_revision. A Viewer revision must be confirmed before the Agent can
+open_miao_vision_viewer, run_miao_viz, take_miao_vision_message,
+reply_miao_vision_message, get_miao_vision_revision, and apply_miao_vision_revision. A Viewer revision must be confirmed before the Agent can
 apply its restricted PatchSet and render a child version.
 
 Options:
   --port <n>              Port to bind (default: 43179; use 0 for an available port)
   --artifact-root <dir>  Root directory allowed for artifact access (default: cwd)
+  --review-url <url>     Attach to an existing 127.0.0.1 Viewer instead of starting one
 `,
   'data.query': `Usage: miao-viz data query <file> [options]
 

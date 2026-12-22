@@ -1,0 +1,371 @@
+{
+  "created_at": "2026-11-09T06:05:55.267Z",
+  "git_head": "064ed3d6048c0471794efa57a8ad9558f77288b5",
+  "cli_sha256": "35011557d8821c13ea664a3794f7d56a392895af83b331da0061af0f2bce4efd",
+  "node": "v24.15.0",
+  "mode": "catalog-block-technical-baseline",
+  "notes": "Not an agent run; no score or quality assessment.",
+  "results": [
+    {
+      "id": "01-flights",
+      "data_kind": "real_slice",
+      "input_sha256": {
+        "input.csv": "a942416895e3d5c181305d8906333880e0fcaa3a18753ff674bf9c99e3848a63"
+      },
+      "steps": [
+        {
+          "name": "analyze",
+          "ok": true,
+          "code": null
+        },
+        {
+          "name": "profile",
+          "ok": true,
+          "code": null
+        },
+        {
+          "name": "instantiate",
+          "ok": true,
+          "code": null
+        },
+        {
+          "name": "validate",
+          "ok": true,
+          "code": null
+        },
+        {
+          "name": "render",
+          "ok": true,
+          "code": null
+        }
+      ],
+      "quality": "not_evaluated",
+      "block": "snapshot-ranking"
+    },
+    {
+      "id": "02-weather",
+      "data_kind": "real_modified",
+      "input_sha256": {
+        "input.csv": "3ac757e95c279f8ae7952fb4e9da69fc1dc394cf8b122bfa0be6393e14eb3233"
+      },
+      "steps": [
+        {
+          "name": "analyze",
+          "ok": true,
+          "code": null
+        },
+        {
+          "name": "profile",
+          "ok": true,
+          "code": null
+        },
+        {
+          "name": "instantiate",
+          "ok": true,
+          "code": null
+        },
+        {
+          "name": "validate",
+          "ok": true,
+          "code": null
+        },
+        {
+          "name": "render",
+          "ok": true,
+          "code": null
+        }
+      ],
+      "quality": "not_evaluated",
+      "block": "snapshot-ranking"
+    },
+    {
+      "id": "03-birdstrikes",
+      "data_kind": "real_modified",
+      "input_sha256": {
+        "input.csv": "f1f32e04249c6d7e7793fe922304a1567013d3a868f6d26b7ef0c4cec16f1004"
+      },
+      "steps": [
+        {
+          "name": "analyze",
+          "ok": true,
+          "code": null
+        },
+        {
+          "name": "profile",
+          "ok": true,
+          "code": null
+        },
+        {
+          "name": "instantiate",
+          "ok": true,
+          "code": null
+        },
+        {
+          "name": "validate",
+          "ok": true,
+          "code": null
+        },
+        {
+          "name": "render",
+          "ok": true,
+          "code": null
+        }
+      ],
+      "quality": "not_evaluated",
+      "block": "snapshot-ranking"
+    },
+    {
+      "id": "04-clubs",
+      "data_kind": "synthetic",
+      "input_sha256": {
+        "input.csv": "78309caa781b9fb6e2ec683de60d08b588e7e86c07d20ece65b0d4e609997b14"
+      },
+      "steps": [
+        {
+          "name": "analyze",
+          "ok": true,
+          "code": null
+        },
+        {
+          "name": "profile",
+          "ok": true,
+          "code": null
+        },
+        {
+          "name": "instantiate",
+          "ok": true,
+          "code": null
+        },
+        {
+          "name": "validate",
+          "ok": false,
+          "code": "INSIGHT_EVIDENCE_NOT_FOUND"
+        }
+      ],
+      "quality": "not_evaluated",
+      "block": "snapshot-ranking",
+      "stopped": "validate: INSIGHT_EVIDENCE_NOT_FOUND"
+    },
+    {
+      "id": "05-survey",
+      "data_kind": "synthetic",
+      "input_sha256": {
+        "input.csv": "006ad1d47e64b4352752d3aeae12c17f34be7cdebc2eba62710e65db53869e70"
+      },
+      "steps": [
+        {
+          "name": "analyze",
+          "ok": true,
+          "code": null
+        },
+        {
+          "name": "profile",
+          "ok": true,
+          "code": null
+        },
+        {
+          "name": "instantiate",
+          "ok": true,
+          "code": null
+        },
+        {
+          "name": "validate",
+          "ok": false,
+          "code": "INSIGHT_EVIDENCE_NOT_FOUND"
+        }
+      ],
+      "quality": "not_evaluated",
+      "block": "snapshot-ranking",
+      "stopped": "validate: INSIGHT_EVIDENCE_NOT_FOUND"
+    },
+    {
+      "id": "06-electricity",
+      "data_kind": "real_modified",
+      "input_sha256": {
+        "input.csv": "b307c0eb5bebb6cc31d0d3022e14846c044a736e55e2add27f7ff9f79194ea7b"
+      },
+      "steps": [
+        {
+          "name": "analyze",
+          "ok": true,
+          "code": null
+        },
+        {
+          "name": "profile",
+          "ok": true,
+          "code": null
+        },
+        {
+          "name": "instantiate",
+          "ok": true,
+          "code": null
+        },
+        {
+          "name": "validate",
+          "ok": true,
+          "code": null
+        },
+        {
+          "name": "render",
+          "ok": true,
+          "code": null
+        }
+      ],
+      "quality": "not_evaluated",
+      "block": "snapshot-ranking"
+    },
+    {
+      "id": "07-employment",
+      "data_kind": "real_slice",
+      "input_sha256": {
+        "input.csv": "62b193275d35c473a28c1d318fee67c3ad8ba63df39e83d5da10c4a87221b3b8"
+      },
+      "steps": [
+        {
+          "name": "analyze",
+          "ok": true,
+          "code": null
+        },
+        {
+          "name": "profile",
+          "ok": true,
+          "code": null
+        },
+        {
+          "name": "instantiate",
+          "ok": true,
+          "code": null
+        },
+        {
+          "name": "validate",
+          "ok": true,
+          "code": null
+        },
+        {
+          "name": "render",
+          "ok": true,
+          "code": null
+        }
+      ],
+      "quality": "not_evaluated",
+      "block": "trend-overview"
+    },
+    {
+      "id": "08-penguins",
+      "data_kind": "real_slice",
+      "input_sha256": {
+        "input.csv": "e22a8ac5699f46bf651ca24e4c0ce647e305d01ce9f770d7397c5e2b1d43c4b0"
+      },
+      "steps": [
+        {
+          "name": "analyze",
+          "ok": true,
+          "code": null
+        },
+        {
+          "name": "profile",
+          "ok": true,
+          "code": null
+        },
+        {
+          "name": "instantiate",
+          "ok": true,
+          "code": null
+        },
+        {
+          "name": "validate",
+          "ok": true,
+          "code": null
+        },
+        {
+          "name": "render",
+          "ok": true,
+          "code": null
+        }
+      ],
+      "quality": "not_evaluated",
+      "block": "snapshot-ranking"
+    },
+    {
+      "id": "09-activities",
+      "data_kind": "synthetic",
+      "input_sha256": {
+        "period-1.csv": "c8d54e2ecfb833686c35383e6ed8b4f57cccefff208c308f91008bc778459ea8",
+        "period-2.csv": "53c2c55c6d26cc11e181135fedf1a0fe072dfa83f249c51476e631796a22edd8"
+      },
+      "steps": [
+        {
+          "name": "analyze",
+          "ok": true,
+          "code": null
+        },
+        {
+          "name": "profile",
+          "ok": true,
+          "code": null
+        },
+        {
+          "name": "instantiate",
+          "ok": true,
+          "code": null
+        },
+        {
+          "name": "validate",
+          "ok": false,
+          "code": "INSIGHT_EVIDENCE_NOT_FOUND"
+        }
+      ],
+      "quality": "not_evaluated",
+      "block": "snapshot-ranking",
+      "stopped": "validate: INSIGHT_EVIDENCE_NOT_FOUND"
+    },
+    {
+      "id": "10-project",
+      "data_kind": "synthetic",
+      "input_sha256": {
+        "period-1.csv": "dbf4f6bfa690ce55bb29feec4dec638fa548f925e4c872c2cb128c6dc549481c",
+        "period-2.csv": "25c5761e16f211ace25e66917f964b9790307e0e18f9bebaaa806af0cfb6db92",
+        "project-config.json": "2936ca9f8dd62a43918841a95c722c5ef68f700287f3b7ad8be5d6d1f5f7cd4c"
+      },
+      "steps": [
+        {
+          "name": "analyze",
+          "ok": true,
+          "code": null
+        },
+        {
+          "name": "profile",
+          "ok": true,
+          "code": null
+        },
+        {
+          "name": "instantiate",
+          "ok": true,
+          "code": null
+        },
+        {
+          "name": "validate",
+          "ok": true,
+          "code": null
+        },
+        {
+          "name": "render",
+          "ok": true,
+          "code": null
+        },
+        {
+          "name": "init",
+          "ok": true,
+          "code": null
+        },
+        {
+          "name": "update",
+          "ok": true,
+          "code": null
+        }
+      ],
+      "quality": "not_evaluated",
+      "block": "project-status"
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "projectId": "evaluation-project",
+  "name": "公益项目",
+  "timezone": "Asia/Shanghai",
+  "fields": { "task_id": "任务ID", "title": "任务ID", "status": "状态", "due_date": "截止日期", "owner": "负责人" },
+  "statusMapping": { "待办": "todo", "进行中": "in_progress", "完成": "done" }
+}

@@ -76,7 +76,7 @@ test('startup errors remain actionable and do not disable registered tools', asy
   const startupError = new Error('Recommended CLI 0.9.3 is required.')
   const app = harness(async () => { throw startupError })
   await assert.rejects(app.command.handler('', app.ctx), error => error === startupError)
-  assert.equal(app.tools.size, 4)
+  assert.equal(app.tools.size, 7)
   assert.equal(app.notices.length, 0)
 })
 
@@ -93,4 +93,35 @@ test('export setup requires confirmation and does not start the Viewer', async (
   await commands.get('miao-viewer').handler('setup', ctx)
   assert.equal(setups, 1)
   assert.equal(starts, 0)
+})
+
+test('Pi notifies once per queued attempt and passes its session to the take tool', async () => {
+  const { createServer } = await import('node:http')
+  let attempt = 0
+  const server = createServer((request, response) => {
+    response.writeHead(200, { 'content-type': 'application/json' })
+    response.end(JSON.stringify({ ok: true, value: [{ id: 'message-1', attempt }] }))
+  })
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
+  const process = managed()
+  process.url = `http://127.0.0.1:${server.address().port}/`
+  const messages = [], tools = new Map(), events = new Map()
+  createMiaoVisionExtension(async () => process)({
+    registerTool(tool) { tools.set(tool.name, tool) }, registerCommand() {},
+    on(name, callback) { events.set(name, callback) }, sendUserMessage(text, options) { messages.push({ text, options }) }
+  })
+  const ctx = { cwd: '/tmp/project', sessionManager: { getSessionId: () => 'session-a' }, ui: { notify() {} } }
+  const waitFor = async check => { for (let i = 0; i < 60; i++) { if (check()) return; await new Promise(resolve => setTimeout(resolve, 100)) } throw new Error('Timed out waiting for Pi wake') }
+  try {
+    await events.get('session_start')({}, ctx)
+    await waitFor(() => messages.length === 1)
+    await new Promise(resolve => setTimeout(resolve, 2200))
+    assert.equal(messages.length, 1)
+    assert.match(messages[0].text, /message-1/)
+    assert.deepEqual(messages[0].options, { deliverAs: 'followUp' })
+    await tools.get('take_miao_vision_message').execute('x', { id: 'message-1' }, new AbortController().signal, undefined, ctx)
+    assert.deepEqual(process.calls.at(-1), { name: 'take_miao_vision_message', args: { id: 'message-1', session: 'session-a' } })
+    attempt = 1
+    await waitFor(() => messages.length === 2)
+  } finally { await events.get('session_shutdown')(); await new Promise(resolve => server.close(resolve)) }
 })

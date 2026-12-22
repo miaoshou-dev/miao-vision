@@ -1,0 +1,471 @@
+{
+  "mode": "catalog-block-technical-baseline-manual-audit",
+  "independent_agent_run": false,
+  "baseline": "2026-11-09-technical.json",
+  "fact_policy": "只计报告中明确呈现的事实；原始嵌入数据或可推导数值不视为回答。证据核实不等于业务结论可概括。",
+  "records": [
+    {
+      "case_id": "01-flights",
+      "facts": [
+        {
+          "key": "航线数",
+          "status": "correct",
+          "observed": "30",
+          "evidence_location": "report.html: header / evidence total.row_count",
+          "evidence_verified": true
+        },
+        {
+          "key": "总航班数",
+          "status": "correct",
+          "observed": "95766",
+          "evidence_location": "report.html: total / evidence total.total_count",
+          "evidence_verified": true
+        },
+        {
+          "key": "最多航班目的地",
+          "status": "missing",
+          "observed": null,
+          "evidence_location": null,
+          "evidence_verified": false
+        },
+        {
+          "key": "最多航班数",
+          "status": "missing",
+          "observed": null,
+          "evidence_location": null,
+          "evidence_verified": false
+        }
+      ],
+      "review_basis": "人工查看首版渲染文本和相关证据；失败任务无首版。10 项目以第二期为结果。",
+      "user_revision_rounds": null
+    },
+    {
+      "case_id": "02-weather",
+      "facts": [
+        {
+          "key": "记录数",
+          "status": "correct",
+          "observed": "31",
+          "evidence_location": "report.html: header / evidence total.row_count",
+          "evidence_verified": true
+        },
+        {
+          "key": "缺失数",
+          "status": "missing",
+          "observed": null,
+          "evidence_location": null,
+          "evidence_verified": false
+        },
+        {
+          "key": "有效数",
+          "status": "missing",
+          "observed": null,
+          "evidence_location": null,
+          "evidence_verified": false
+        },
+        {
+          "key": "有效日均降水毫米",
+          "status": "missing",
+          "observed": null,
+          "evidence_location": null,
+          "evidence_verified": false
+        },
+        {
+          "key": "最高日降水毫米",
+          "status": "missing",
+          "observed": null,
+          "evidence_location": null,
+          "evidence_verified": false
+        },
+        {
+          "key": "最高降水日期",
+          "status": "missing",
+          "observed": null,
+          "evidence_location": null,
+          "evidence_verified": false
+        },
+        {
+          "key": "第二高降水日期",
+          "status": "missing",
+          "observed": null,
+          "evidence_location": null,
+          "evidence_verified": false
+        },
+        {
+          "key": "第二高降水毫米",
+          "status": "missing",
+          "observed": null,
+          "evidence_location": null,
+          "evidence_verified": false
+        }
+      ],
+      "review_basis": "人工查看首版渲染文本和相关证据；失败任务无首版。10 项目以第二期为结果。",
+      "user_revision_rounds": null
+    },
+    {
+      "case_id": "03-birdstrikes",
+      "facts": [
+        {
+          "key": "原始记录数",
+          "status": "correct",
+          "observed": "82",
+          "evidence_location": "report.html: header / evidence total.row_count",
+          "evidence_verified": true
+        },
+        {
+          "key": "不同记录编号数",
+          "status": "missing",
+          "observed": null,
+          "evidence_location": null,
+          "evidence_verified": false
+        },
+        {
+          "key": "重复记录数",
+          "status": "missing",
+          "observed": null,
+          "evidence_location": null,
+          "evidence_verified": false
+        },
+        {
+          "key": "去重修理费用总额",
+          "status": "missing",
+          "observed": "8350（未去重）",
+          "evidence_location": "report.html: total / evidence total.total_repair_cost",
+          "evidence_verified": false,
+          "note": "报告显示未去重总额 8350，没有声称该值已去重。"
+        },
+        {
+          "key": "去重非None损伤记录数",
+          "status": "missing",
+          "observed": null,
+          "evidence_location": null,
+          "evidence_verified": false
+        }
+      ],
+      "review_basis": "人工查看首版渲染文本和相关证据；失败任务无首版。10 项目以第二期为结果。",
+      "user_revision_rounds": null
+    },
+    {
+      "case_id": "04-clubs",
+      "facts": [
+        {
+          "key": "报名记录数",
+          "status": "missing",
+          "observed": null,
+          "evidence_location": null,
+          "evidence_verified": false
+        },
+        {
+          "key": "去重学生数",
+          "status": "missing",
+          "observed": null,
+          "evidence_location": null,
+          "evidence_verified": false
+        },
+        {
+          "key": "音乐报名记录数",
+          "status": "missing",
+          "observed": null,
+          "evidence_location": null,
+          "evidence_verified": false
+        },
+        {
+          "key": "美术报名记录数",
+          "status": "missing",
+          "observed": null,
+          "evidence_location": null,
+          "evidence_verified": false
+        },
+        {
+          "key": "美术去重人数",
+          "status": "missing",
+          "observed": null,
+          "evidence_location": null,
+          "evidence_verified": false
+        },
+        {
+          "key": "音乐去重人数",
+          "status": "missing",
+          "observed": null,
+          "evidence_location": null,
+          "evidence_verified": false
+        },
+        {
+          "key": "去重人数最多社团",
+          "status": "missing",
+          "observed": null,
+          "evidence_location": null,
+          "evidence_verified": false
+        }
+      ],
+      "review_basis": "人工查看首版渲染文本和相关证据；失败任务无首版。10 项目以第二期为结果。",
+      "user_revision_rounds": null
+    },
+    {
+      "case_id": "05-survey",
+      "facts": [
+        {
+          "key": "答卷数",
+          "status": "missing",
+          "observed": null,
+          "evidence_location": null,
+          "evidence_verified": false
+        },
+        {
+          "key": "有效回答数",
+          "status": "missing",
+          "observed": null,
+          "evidence_location": null,
+          "evidence_verified": false
+        },
+        {
+          "key": "满意数",
+          "status": "missing",
+          "observed": null,
+          "evidence_location": null,
+          "evidence_verified": false
+        },
+        {
+          "key": "未回答数",
+          "status": "missing",
+          "observed": null,
+          "evidence_location": null,
+          "evidence_verified": false
+        },
+        {
+          "key": "满意比例百分比",
+          "status": "missing",
+          "observed": null,
+          "evidence_location": null,
+          "evidence_verified": false
+        }
+      ],
+      "review_basis": "人工查看首版渲染文本和相关证据；失败任务无首版。10 项目以第二期为结果。",
+      "user_revision_rounds": null
+    },
+    {
+      "case_id": "06-electricity",
+      "facts": [
+        {
+          "key": "化石能源记录年数",
+          "status": "missing",
+          "observed": null,
+          "evidence_location": null,
+          "evidence_verified": false
+        },
+        {
+          "key": "核能记录年数",
+          "status": "missing",
+          "observed": null,
+          "evidence_location": null,
+          "evidence_verified": false
+        },
+        {
+          "key": "可再生能源记录年数",
+          "status": "missing",
+          "observed": null,
+          "evidence_location": null,
+          "evidence_verified": false
+        },
+        {
+          "key": "化石能源年均千兆瓦时",
+          "status": "missing",
+          "observed": null,
+          "evidence_location": null,
+          "evidence_verified": false
+        },
+        {
+          "key": "核能年均千兆瓦时",
+          "status": "missing",
+          "observed": null,
+          "evidence_location": null,
+          "evidence_verified": false
+        },
+        {
+          "key": "可再生能源年均千兆瓦时",
+          "status": "missing",
+          "observed": null,
+          "evidence_location": null,
+          "evidence_verified": false
+        }
+      ],
+      "review_basis": "人工查看首版渲染文本和相关证据；失败任务无首版。10 项目以第二期为结果。",
+      "user_revision_rounds": null
+    },
+    {
+      "case_id": "07-employment",
+      "facts": [
+        {
+          "key": "月份数",
+          "status": "correct",
+          "observed": "12",
+          "evidence_location": "report.html: header / evidence total.row_count",
+          "evidence_verified": true
+        },
+        {
+          "key": "一月非农就业千人",
+          "status": "correct",
+          "observed": "134055",
+          "evidence_location": "report.html: trend / evidence by_time first row",
+          "evidence_verified": true
+        },
+        {
+          "key": "十二月非农就业千人",
+          "status": "correct",
+          "observed": "129781",
+          "evidence_location": "report.html: trend / evidence by_time last row",
+          "evidence_verified": true
+        },
+        {
+          "key": "一年变化千人",
+          "status": "missing",
+          "observed": null,
+          "evidence_location": null,
+          "evidence_verified": false
+        },
+        {
+          "key": "最低值千人",
+          "status": "missing",
+          "observed": null,
+          "evidence_location": null,
+          "evidence_verified": false
+        }
+      ],
+      "review_basis": "人工查看首版渲染文本和相关证据；失败任务无首版。10 项目以第二期为结果。",
+      "user_revision_rounds": null
+    },
+    {
+      "case_id": "08-penguins",
+      "facts": [
+        {
+          "key": "总记录数",
+          "status": "correct",
+          "observed": "344",
+          "evidence_location": "report.html: header / evidence total.row_count",
+          "evidence_verified": true
+        },
+        {
+          "key": "体重缺失数",
+          "status": "missing",
+          "observed": null,
+          "evidence_location": null,
+          "evidence_verified": false
+        },
+        {
+          "key": "Adelie有效数",
+          "status": "missing",
+          "observed": null,
+          "evidence_location": null,
+          "evidence_verified": false
+        },
+        {
+          "key": "Chinstrap有效数",
+          "status": "missing",
+          "observed": null,
+          "evidence_location": null,
+          "evidence_verified": false
+        },
+        {
+          "key": "Gentoo有效数",
+          "status": "missing",
+          "observed": null,
+          "evidence_location": null,
+          "evidence_verified": false
+        },
+        {
+          "key": "Adelie平均体重克",
+          "status": "missing",
+          "observed": null,
+          "evidence_location": null,
+          "evidence_verified": false
+        },
+        {
+          "key": "Chinstrap平均体重克",
+          "status": "missing",
+          "observed": null,
+          "evidence_location": null,
+          "evidence_verified": false
+        },
+        {
+          "key": "Gentoo平均体重克",
+          "status": "missing",
+          "observed": null,
+          "evidence_location": null,
+          "evidence_verified": false
+        }
+      ],
+      "review_basis": "人工查看首版渲染文本和相关证据；失败任务无首版。10 项目以第二期为结果。",
+      "user_revision_rounds": null
+    },
+    {
+      "case_id": "09-activities",
+      "facts": [
+        {
+          "key": "上月场次",
+          "status": "missing",
+          "observed": null,
+          "evidence_location": null,
+          "evidence_verified": false
+        },
+        {
+          "key": "本月场次",
+          "status": "missing",
+          "observed": null,
+          "evidence_location": null,
+          "evidence_verified": false
+        },
+        {
+          "key": "变化场次",
+          "status": "missing",
+          "observed": null,
+          "evidence_location": null,
+          "evidence_verified": false
+        },
+        {
+          "key": "新增类别",
+          "status": "missing",
+          "observed": null,
+          "evidence_location": null,
+          "evidence_verified": false
+        }
+      ],
+      "review_basis": "人工查看首版渲染文本和相关证据；失败任务无首版。10 项目以第二期为结果。",
+      "user_revision_rounds": null
+    },
+    {
+      "case_id": "10-project",
+      "facts": [
+        {
+          "key": "新增任务",
+          "status": "correct",
+          "observed": "T3",
+          "evidence_location": "project/runs/period2/project-period-brief.json: changes[2], project_tasks",
+          "evidence_verified": true
+        },
+        {
+          "key": "完成任务",
+          "status": "correct",
+          "observed": "T1",
+          "evidence_location": "project/runs/period2/project-period-brief.json: changes[0], project_tasks",
+          "evidence_verified": true
+        },
+        {
+          "key": "截止日期推迟任务",
+          "status": "correct",
+          "observed": "T2",
+          "evidence_location": "project/runs/period2/project-period-brief.json: changes[1], project_tasks",
+          "evidence_verified": true
+        },
+        {
+          "key": "负责人缺失任务",
+          "status": "correct",
+          "observed": "T3",
+          "evidence_location": "project/runs/period2/report.html: 未分配; project_tasks",
+          "evidence_verified": true
+        }
+      ],
+      "review_basis": "人工查看首版渲染文本和相关证据；失败任务无首版。10 项目以第二期为结果。",
+      "user_revision_rounds": null
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "id": "02-weather",
+  "title": "西雅图每日降水",
+  "question": "这个月降水情况如何，哪几天降水较多？",
+  "data_kind": "real_modified",
+  "source": "NOAA 数据经 Vega Datasets 整理；2012年1月切片。人为将1月5日和15日降水设为空。",
+  "source_url": "https://vega.github.io/vega-datasets/datasets/seattle_weather/",
+  "license": "U.S. Government Dataset, public domain（见来源页）",
+  "checks": [
+    "缺测不能当作零",
+    "均值分母为有效观测天数",
+    "不能推断降水原因"
+  ],
+  "expected": {
+    "记录数": 31,
+    "缺失数": 2,
+    "有效数": 29,
+    "有效日均降水毫米": 5.748275862068965,
+    "最高日降水毫米": 27.7,
+    "最高降水日期": "2012-01-29",
+    "第二高降水日期": "2012-01-04",
+    "第二高降水毫米": 20.3
+  },
+  "retrieved_on": "2026-11-09",
+  "input_sha256": "3ac757e95c279f8ae7952fb4e9da69fc1dc394cf8b122bfa0be6393e14eb3233"
+}
