@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -14,6 +14,20 @@ describe('review server', () => {
     try {
       await expect(startReviewServer({ port: first.port })).rejects.toThrow(`Review Viewer port ${first.port} is already in use`)
     } finally { await first.close() }
+  })
+  it('stores only locally selected supported inputs and rejects other origins', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'miao-upload-'))
+    const server = await startReviewServer({ artifactRoot: root })
+    try {
+      const upload = (name: string, origin: string) => fetch(server.url + 'api/create/input?name=' + encodeURIComponent(name), { method: 'POST', headers: { origin, 'content-type': 'application/octet-stream' }, body: 'a,b\n1,2\n' })
+      expect((await upload('data.csv', 'http://example.com')).status).toBe(403)
+      expect((await upload('data.exe', server.url.slice(0, -1))).status).toBe(400)
+      const response = await upload('../../data.csv', server.url.slice(0, -1))
+      expect(response.status).toBe(201)
+      const body = await response.json() as { value: { path: string } }
+      expect(body.value.path.startsWith(join(realpathSync(root), '.miao-viewer', 'inputs'))).toBe(true)
+      expect(readFileSync(body.value.path, 'utf8')).toBe('a,b\n1,2\n')
+    } finally { await server.close() }
   })
   it('serves a syntactically valid version and revision interface', () => {
     const script = reviewViewerHtml().split('<script>')[1].split('</script>')[0]

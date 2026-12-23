@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { createRunSnapshot, type ReviewRunSnapshot } from './review-events'
 import { artifactSpecMap, batchSummary, revisionActions, visualDiff } from './review-p2'
 
@@ -36,4 +39,18 @@ describe('review P2 projections', () => {
       { kind: 'slide', path: 'slides[0]' }, { kind: 'slideTitle', path: 'slides[0].title' }, { kind: 'slideClaim', path: 'slides[0].claim' }, { kind: 'chart', path: 'slides[0].charts[0]' }
     ] })
   })
+  it('maps a legacy cover subtitle and byline to slide fields', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'miao-cover-map-'))
+    try {
+      const spec = join(dir, 'deck.yaml')
+      writeFileSync(spec, 'description: Cover description\nslides:\n  - layout: cover\n    title: Opening\n    eyebrow: Jane Doe\n')
+      const value = createRunSnapshot({ runId: 'cover', kind: 'deck', title: 'Deck' })
+      value.artifact = { type: 'artifact.updated', runId: 'cover', sequence: 0, timestamp: new Date().toISOString(), kind: 'deck', primaryPath: '/tmp/deck.html', verified: true, deliveryStatus: 'ready', composition: { sourceSpecPath: spec, charts: [], insights: [], evidence: [], slides: [{ id: 'slide-1', hash, path: 'slides[0]', slideIndex: 0, title: 'Opening' }] } }
+      expect(artifactSpecMap(value)).toMatchObject({ items: expect.arrayContaining([
+        expect.objectContaining({ kind: 'slideSubtitle', path: 'slides[0].claim', title: 'Cover description' }),
+        expect.objectContaining({ kind: 'slideByline', path: 'slides[0].eyebrow', title: 'Jane Doe' })
+      ]) })
+    } finally { rmSync(dir, { recursive: true, force: true }) }
+  })
+
 })

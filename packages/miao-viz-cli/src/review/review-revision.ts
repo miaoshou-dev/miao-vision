@@ -5,7 +5,7 @@ import { artifactSpecMap } from './review-p2'
 
 const targetSchema = z.object({
   id: z.string().min(1).max(300),
-  kind: z.enum(['title', 'section', 'kpi', 'table', 'chart', 'insight', 'slide', 'slideTitle', 'slideClaim', 'posterTitle', 'posterSubtitle', 'posterMetric', 'posterChart', 'posterCopy', 'posterFooter']),
+  kind: z.enum(['title', 'section', 'kpi', 'table', 'chart', 'insight', 'slide', 'slideTitle', 'slideClaim', 'slideSubtitle', 'slideByline', 'posterTitle', 'posterSubtitle', 'posterMetric', 'posterChart', 'posterCopy', 'posterFooter']),
   path: z.string().min(1).max(300),
   title: z.string().max(1000).optional(),
   evidenceIds: z.array(z.string().min(1).max(300)).max(30).default([])

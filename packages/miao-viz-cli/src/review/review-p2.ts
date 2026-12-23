@@ -1,17 +1,29 @@
+import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { readSpec } from '../cli-utils'
 import type { ReviewRunSnapshot } from './review-events'
 import { summarizeReviewChanges } from './review-changes'
 
 export function artifactSpecMap(run: ReviewRunSnapshot): unknown {
   const composition = run.artifact?.composition
+  let deckSpec: { description?: string; slides?: Array<{ layout?: string; claim?: string; eyebrow?: string }> } | undefined
+  if (run.kind === 'deck' && composition?.sourceSpecPath) {
+    try { deckSpec = readSpec(composition.sourceSpecPath) as typeof deckSpec } catch { /* Older or unavailable Specs remain reviewable. */ }
+  }
   return {
     runId: run.runId,
     sourceSpecPath: composition?.sourceSpecPath,
+    ...(deckSpec && composition?.sourceSpecPath ? { specHash: createHash('sha256').update(readFileSync(composition.sourceSpecPath)).digest('hex') } : {}),
     items: [
       ...(composition?.title ? [{ kind: 'title', ...composition.title }] : []),
       ...(composition?.slides ?? []).flatMap(item => [
         { kind: 'slide', ...item },
         ...(item.title ? [{ kind: 'slideTitle', id: `${item.id}-title`, path: `${item.path}.title`, title: item.title, slideIndex: item.slideIndex }] : []),
-        ...(item.claim ? [{ kind: 'slideClaim', id: `${item.id}-claim`, path: `${item.path}.claim`, title: item.claim, slideIndex: item.slideIndex }] : []),
+        ...(deckSpec?.slides?.[item.slideIndex]?.layout === 'cover' ? [
+          { kind: 'slideSubtitle', id: `${item.id}-subtitle`, path: `${item.path}.claim`, title: item.claim ?? deckSpec.description ?? '', slideIndex: item.slideIndex },
+          { kind: 'slideByline', id: `${item.id}-byline`, path: `${item.path}.eyebrow`, title: deckSpec.slides[item.slideIndex].eyebrow ?? '', slideIndex: item.slideIndex }
+        ] : []),
+        ...(item.claim && deckSpec?.slides?.[item.slideIndex]?.layout !== 'cover' ? [{ kind: 'slideClaim', id: `${item.id}-claim`, path: `${item.path}.claim`, title: item.claim, slideIndex: item.slideIndex }] : []),
         ...(item.charts ?? []).map(chart => ({ kind: 'chart', ...chart, slideIndex: item.slideIndex }))
       ]),
       ...(composition?.charts ?? []).map(item => ({ kind: item.type === 'bigvalue' ? 'kpi' : item.type === 'table' ? 'table' : 'chart', ...item })),

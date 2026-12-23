@@ -1,3 +1,6 @@
+import { saveDeckCover } from './review-deck-save'
+import { readViewerSnapshot } from './review-snapshot'
+import { saveViewerInput } from './review-upload'
 import { ReviewStorageError } from './review-atomic'
 import { prepareReviewStorage } from './review-storage'
 import { reviewStoragePaths } from './review-paths'
@@ -174,6 +177,14 @@ async function handleRequest(request: IncomingMessage, response: ServerResponse,
     catch (error) { if (error instanceof ReviewStorageError) throw error; return respondJson(response, 400, { ok: false, code: 'WORKFLOW_REGISTRATION_FAILED', message: error instanceof Error ? error.message : 'Workflow registration failed.' }) }
     return respondJson(response, 200, { ok: true })
   }
+  if (request.method === 'POST' && url.pathname === '/api/create/input') {
+    const host = request.headers.host ?? ''
+    if (!/^127\.0\.0\.1:\d+$/.test(host) || request.headers.origin !== `http://${host}` || request.headers['content-type'] !== 'application/octet-stream') return respondJson(response, 403, { ok: false, code: 'ORIGIN_FORBIDDEN', message: 'File selection must originate from this local Viewer.' })
+    try {
+      const path = await saveViewerInput(request, artifactRoot, url.searchParams.get('name') ?? '')
+      return respondJson(response, 201, { ok: true, value: { path } })
+    } catch (error) { return respondJson(response, 400, { ok: false, code: 'INVALID_INPUT', message: error instanceof Error ? error.message : 'Could not save input.' }) }
+  }
   if (request.method === 'GET' && url.pathname === '/api/create/templates') return respondJson(response, 200, { ok: true, value: viewerTemplates() })
   if (request.method === 'POST' && url.pathname === '/api/create') {
     const host = request.headers.host ?? ''
@@ -194,6 +205,19 @@ async function handleRequest(request: IncomingMessage, response: ServerResponse,
     if (existing) return respondJson(response, 200, { ok: true, value: existing })
     const run = store.create({ runId: body.runId, kind: body.kind as 'report' | 'deck' | 'article', title: body.title, ...(typeof body.parentRunId === 'string' ? { parentRunId: body.parentRunId } : {}) })
     return respondJson(response, 201, { ok: true, value: run })
+  }
+  const coverSave = /^\/api\/runs\/([^/]+)\/cover-save$/.exec(url.pathname)
+  if (request.method === 'POST' && coverSave) {
+    const host = request.headers.host ?? ''
+    if (!/^127\.0\.0\.1:\d+$/.test(host) || request.headers.origin !== `http://${host}` || !request.headers['content-type']?.startsWith('application/json')) return respondJson(response, 403, { ok: false, code: 'ORIGIN_FORBIDDEN', message: 'Save must originate from this local Viewer.' })
+    const run = store.get(decodeURIComponent(coverSave[1]))
+    if (!run?.artifact) return respondJson(response, 404, { ok: false, code: 'RUN_NOT_FOUND', message: 'Artifact not found.' })
+    try {
+      const result = await saveDeckCover(run, artifactRoot, `http://${host}/`, await readJsonBody(request))
+      const child = store.get(result.runId)
+      if (!child?.artifact || !['ready', 'warning'].includes(child.status)) throw new Error('新版本未能完成发布，请重试。')
+      return respondJson(response, 201, { ok: true, value: result })
+    } catch (error) { return respondJson(response, 400, { ok: false, code: 'DECK_SAVE_FAILED', message: error instanceof Error ? error.message : '保存失败。' }) }
   }
   const titleMatch = /^\/api\/runs\/([^/]+)\/title$/.exec(url.pathname)
   if (request.method === 'GET' && titleMatch) {
@@ -342,6 +366,13 @@ async function handleRequest(request: IncomingMessage, response: ServerResponse,
     if (!run) return respondJson(response, 404, { ok: false, code: 'RUN_NOT_FOUND', message: 'Review run not found.' })
     const parent = run.parentRunId ? store.get(run.parentRunId) : undefined
     return respondJson(response, 200, { ok: true, value: summarizeReviewChanges(run, parent) })
+  }
+  const snapshotMatch = /^\/api\/runs\/([^/]+)\/snapshot$/.exec(url.pathname)
+  if (request.method === 'GET' && snapshotMatch) {
+    const run = store.get(decodeURIComponent(snapshotMatch[1]))
+    if (!run?.artifact) return respondJson(response, 404, { ok: false, code: 'RUN_NOT_FOUND', message: 'Artifact not found.' })
+    try { return respondJson(response, 200, { ok: true, value: readViewerSnapshot(run, artifactRoot) }) }
+    catch { return respondJson(response, 200, { ok: true, value: null }) }
   }
   const p2Match = /^\/api\/runs\/([^/]+)\/(spec-map|revision-actions|visual-diff)$/.exec(url.pathname)
   if (p2Match) {

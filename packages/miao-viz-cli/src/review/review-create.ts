@@ -1,7 +1,8 @@
+import { writeViewerSnapshot } from './review-snapshot'
 import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { mkdirSync, realpathSync, statSync, writeFileSync } from 'node:fs'
-import { isAbsolute, join, resolve } from 'node:path'
+import { copyFileSync, mkdirSync, realpathSync, statSync, writeFileSync } from 'node:fs'
+import { extname, isAbsolute, join, resolve } from 'node:path'
 import { promisify } from 'node:util'
 import { TEMPLATE_REGISTRY, templateInfo } from '../report-template-registry'
 
@@ -52,11 +53,16 @@ function localFile(path: string): string {
 
 export async function createViewerArtifact(request: CreateRequest, artifactRoot: string, viewerUrl: string, cliPath = process.argv[1]) {
   if (!cliPath) throw new Error('CLI executable is unavailable.')
-  const input = localFile(request.input)
-  const config = request.kind === 'project' ? localFile(request.projectConfig!) : undefined
+  const originalInput = localFile(request.input)
+  const originalConfig = request.kind === 'project' ? localFile(request.projectConfig!) : undefined
   const root = resolve(artifactRoot)
   const directory = join(root, '.miao-viewer', randomUUID())
   mkdirSync(directory, { recursive: true })
+  const input = join(directory, 'input' + extname(originalInput).toLowerCase())
+  copyFileSync(originalInput, input)
+  const config = originalConfig ? join(directory, 'project-config.json') : undefined
+  if (config && originalConfig) copyFileSync(originalConfig, config)
+  writeViewerSnapshot(directory, input, config ? { config, start: request.periodStart!, end: request.periodEnd! } : undefined)
   const context = join(directory, 'context.json'), profile = join(directory, 'profile.json')
   const spec = join(directory, 'spec.yaml'), output = join(directory, 'artifact.html')
   const runId = `viewer-${randomUUID()}`
