@@ -77,14 +77,15 @@ export const workspaceStyle = `
 .app[data-kind="deck"] .edit-panel>.group:has(#targets) .group-label{margin-bottom:7px}
 .app[data-kind="deck"] #targets{display:grid;gap:5px;max-height:34vh;overflow:auto}
 .app[data-kind="deck"] #targets .target{margin:0;padding:8px 9px;border-radius:7px}
+.app[data-kind="deck"] #targets .target[hidden]{display:none}
 .app[data-kind="deck"] #targets .target b{font-size:11px}
 .app[data-kind="deck"] #targets .target small{font-size:9px}
 .app[data-kind="deck"] .edit-panel>.group:has(#prompt){display:none}
+.app[data-kind="deck"].deck-agent-open .edit-panel>#deckDraftEdit{display:none!important}
 .app[data-kind="deck"].deck-agent-open .edit-panel:before{content:"与 Agent 对话"}
 .app[data-kind="deck"].deck-agent-open .edit-panel>.group:has(#targets),.app[data-kind="deck"].deck-agent-open .edit-panel>#deckDraftEdit,.app[data-kind="deck"].deck-agent-open .edit-panel>#deckPageProperties{display:none!important}
 .app[data-kind="deck"].deck-comment-open .edit-panel>.conversation{display:none}
 .app[data-kind="deck"]:not(.deck-agent-open) .edit-panel>.conversation{display:none}
-.app[data-kind="deck"] .edit-panel[data-advanced="true"]>.group:has(#prompt){display:block;padding-top:13px}
 .app[data-kind="deck"] .edit-panel #deckPageProperties{padding-top:17px}
 .app[data-kind="deck"] .edit-panel #deckPageProperties>label{display:block;margin:14px 0 6px;color:#a2b0a6;font-size:11px}
 .app[data-kind="deck"] .edit-panel #deckPageProperties>.prompt,.app[data-kind="deck"] .edit-panel #deckDraftEdit>.prompt{width:100%;min-height:38px;margin:0 0 10px}
