@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -10,10 +10,11 @@ import { reviewViewerHtml } from './review-ui'
 describe('review server', () => {
   it('uses a stable default for CLI and MCP and reports port conflicts', async () => {
     expect(DEFAULT_REVIEW_PORT).toBe(43179)
-    const first = await startReviewServer({ port: 0 })
+    const root = mkdtempSync(join(tmpdir(), 'miao-review-port-'))
+    const first = await startReviewServer({ port: 0, artifactRoot: root })
     try {
-      await expect(startReviewServer({ port: first.port })).rejects.toThrow(`Review Viewer port ${first.port} is already in use`)
-    } finally { await first.close() }
+      await expect(startReviewServer({ port: first.port, artifactRoot: root })).rejects.toThrow(`Review Viewer port ${first.port} is already in use`)
+    } finally { await first.close(); rmSync(root, { recursive: true, force: true }) }
   })
   it('stores only locally selected supported inputs and rejects other origins', async () => {
     const root = mkdtempSync(join(tmpdir(), 'miao-upload-'))
