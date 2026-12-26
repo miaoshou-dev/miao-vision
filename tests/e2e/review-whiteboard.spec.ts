@@ -238,6 +238,7 @@ test('edits a free Project line endpoint after migration', async ({ page }) => {
     if (!editorBox) throw Error('Whiteboard editor is not positioned.')
     await page.mouse.click(editorBox.x + editorBox.width / 2 + 125, editorBox.y + editorBox.height / 2 + 110)
     await expect(page.locator('[data-endpoint]')).toHaveCount(2)
+    await expect(edge).toHaveClass(/is-selected/)
     const handle = page.locator('[data-endpoint="start"]'), box = await handle.boundingBox()
     if (!box) throw Error('Free endpoint handle is not positioned.')
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)

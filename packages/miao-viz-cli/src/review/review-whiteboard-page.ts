@@ -14,6 +14,9 @@ body{background:radial-gradient(ellipse at 18% 0%,#292136 0,transparent 34%),rad
 .chrome-pill{background:rgba(34,31,42,.88);border-color:#ffffff1c;border-radius:20px;box-shadow:0 16px 50px #0008,0 1px 0 #ffffff0c inset;backdrop-filter:blur(22px) saturate(135%)}
 .chrome-pill button{border-radius:13px;transition:background .16s ease,color .16s ease,transform .16s ease}.chrome-pill button:hover{background:#ffffff10;color:#fff}.toolbar button.active{background:linear-gradient(145deg,#a984ff,#755ce2);color:#fff;box-shadow:0 5px 18px #8664ef55}.toolbar button.active:hover{background:linear-gradient(145deg,#b99bff,#866ef0)}
 .selection-tools{background:rgba(34,31,42,.94);border-color:#ffffff1e;border-radius:19px;box-shadow:0 18px 55px #0009,0 1px 0 #ffffff0a inset;backdrop-filter:blur(20px) saturate(130%)}
+.selection-tools{gap:10px;padding:10px 16px;border-radius:24px}.selection-tools button,.selection-tools select{min-height:36px;border-radius:11px}.selection-tools .divider{height:28px;background:#ffffff24}
+.connection-endpoint-handle{width:18px;height:18px;border:3px solid #70a8ff;background:#171923;border-radius:50%;box-shadow:0 0 0 3px #477bd02b,0 3px 10px #0008}.connection-endpoint-handle:hover{background:#5d91f4;border-color:#e7efff}
+.edge-layer path.is-selected{filter:drop-shadow(0 0 5px #89aaff75)}
 .selection-tools button{border-radius:10px}.selection-tools button:hover{background:#ffffff12}.selection-tools button.active{background:#ad91ff24;color:#cdbdff}
 .selection-frame{border-color:#9f83ff;box-shadow:0 0 0 1px #111117,0 0 22px #9f83ff35}
 .handle{border-color:#a98dff}.connect-handle{border-color:#a98dff;background:#211e29;box-shadow:0 2px 10px #0007}
