@@ -1,0 +1,25 @@
+[package]
+name = "miao-whiteboard-geom"
+description = "Miao Vision Whiteboard hit-testing, snapping, and connector geometry."
+edition = "2024"
+license = "Apache-2.0"
+version = "0.1.0"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+default = []
+wasm = ["dep:wasm-bindgen"]
+native-test = []
+
+[dependencies]
+wasm-bindgen = { version = "=0.2.117", optional = true }
+libm = "=0.2.16"
+ryu = "=1.0.23"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
