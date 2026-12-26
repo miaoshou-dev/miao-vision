@@ -117,6 +117,11 @@ test('creates, edits, imports, and scales a native Whiteboard', async ({ page })
     await page.locator('[data-action="align-menu"]').click()
     await page.locator('#selectionAlignMenu [data-menu-action="align-left"]').click()
     await expect.poll(async () => page.evaluate(async ids => { const id=location.pathname.split('/').at(-1)!, record=await (await fetch('/api/whiteboards/'+encodeURIComponent(id))).json(); const positions=ids.map(target=>record.value.document.nodes.find((node:{id:string})=>node.id===target)?.x); return positions[0]===positions[1] }, [firstNodeId,secondNodeId])).toBe(true)
+    await page.locator('[data-action="lock"]').click()
+    await expect.poll(async () => page.evaluate(async ids => { const id=location.pathname.split('/').at(-1)!, record=await (await fetch('/api/whiteboards/'+encodeURIComponent(id))).json(); return ids.map(target=>record.value.document.nodes.find((node:{id:string})=>node.id===target)?.locked) }, [firstNodeId,secondNodeId])).toEqual([true,true])
+    await expect(page.locator('[data-action="lock"]')).toHaveAttribute('aria-label','解锁')
+    await page.locator('[data-action="lock"]').click()
+    await expect.poll(async () => page.evaluate(async ids => { const id=location.pathname.split('/').at(-1)!, record=await (await fetch('/api/whiteboards/'+encodeURIComponent(id))).json(); return ids.map(target=>record.value.document.nodes.find((node:{id:string})=>node.id===target)?.locked) }, [firstNodeId,secondNodeId])).toEqual([false,false])
     await page.locator('[data-action="more-menu"]').click()
     await expect(page.locator('#selectionMoreMenu [data-menu-action="duplicate"]')).toBeVisible()
     const beforeDuplicate = await page.evaluate(async () => { const id=location.pathname.split('/').at(-1)!, record=await (await fetch('/api/whiteboards/'+encodeURIComponent(id))).json(); return { nodes: record.value.document.nodes.length, connections: record.value.document.connections.length } })
@@ -330,7 +335,7 @@ test('snaps moved nodes to nearby alignment guides', async ({ page }) => {
   }
 })
 
-// @lat: [[tests#Viewer Whiteboard#Drags and saves manual elbow bends]]
+// @lat: [[tests#Viewer Whiteboard#Drags route legs and locks multi-selection]]
 test('drags and saves manual elbow bends', async ({ page }) => {
   const root = mkdtempSync(join(tmpdir(), 'miao-whiteboard-bend-'))
   const child = spawn(process.execPath, [resolve('packages/miao-viz-cli/dist/cli.cjs'), 'review', 'serve', '--port', '0', '--artifact-root', root], { stdio: ['ignore', 'pipe', 'pipe'] })
