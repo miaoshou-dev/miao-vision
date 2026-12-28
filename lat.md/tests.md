@@ -48,7 +48,7 @@ The Whiteboard route returns its own editor shell and embeds syntactically valid
 
 ### Creates and edits a native Whiteboard
 
-Browser coverage verifies Whiteboard creation, node dragging and alignment snapping, live dashed connection preview and target feedback before pointer release, WASM hit testing, and saved history.
+Browser coverage verifies Whiteboard creation, node dragging and alignment snapping, live connector preview and target feedback, sticker hover and keyboard-focus previews, click or Enter placement, WASM hit testing, and saved history.
 
 Browser tests also cover shape placement and sizing, note collision avoidance, selection toolbar placement, multi-selection alignment and action menus, page switching, refresh recovery, and import/export.
 
