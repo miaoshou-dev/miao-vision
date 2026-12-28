@@ -80,7 +80,7 @@ The existing Project Whiteboard exposes a same-origin action that copies its bro
 
 Project line endpoints remain selectable and draggable after migration, including reattachment to a note.
 
-Connector route, curve offset, elbow jog, direct curve-handle movement, endpoint style, and label edits persist with the document and update the rendered edge.
+Connector route, curve offset, elbow jog, direct curve-handle movement, endpoint style, and label edits persist with the document and emit valid, updated SVG path geometry.
 
 ### Drags route legs and locks multi-selection
 Moving a connector leg persists a valid manual route. Locking mixed or unlocked multi-selection locks every selected node, and the next action unlocks them together.
