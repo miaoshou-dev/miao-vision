@@ -22,3 +22,4 @@ await build({
 
 copyFileSync(resolve(srcDir, 'types.ts'), resolve(distDir, 'types.ts'))
 cpSync(resolve(packageRoot, 'examples'), resolve(distDir, 'examples'), { recursive: true })
+cpSync(resolve(srcDir, 'review/whiteboard-geom'), resolve(distDir, 'whiteboard-geom'), { recursive: true, force: true })

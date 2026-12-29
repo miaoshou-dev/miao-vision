@@ -19,7 +19,7 @@ function validate(path: string, name: typeof reviewStorageFiles[number]): void {
       if (!Array.isArray(runs) || !Array.isArray(revisions) || runs.some(run => !run || typeof run.runId !== 'string' || !['report', 'deck', 'article'].includes(run.kind) || !Array.isArray(run.events) || run.events.some((event: unknown) => !reviewEventSchema.safeParse(event).success)) || revisions.some(revision => !revision?.request?.revisionId || revision?.plan?.revisionId !== revision.request.revisionId)) throw new Error('Invalid run history.')
     } else if (name === 'conversations.json') {
       if (!Array.isArray(data) || data.some(item => !item || typeof item.id !== 'string' || typeof item.runId !== 'string' || typeof item.text !== 'string' || !['waiting', 'taken', 'replied', 'failed'].includes(item.status) || !Array.isArray(item.targets))) throw new Error('Invalid conversation history.')
-    } else if (!data || typeof data !== 'object' || Array.isArray(data) || Object.entries(data).some(([key, value]) => !key || typeof value !== 'string')) throw new Error('Invalid session bindings.')
+    } else if (!data || typeof data !== 'object' || Array.isArray(data) || Object.entries(data).some(([key, value]) => !key || (value !== null && typeof value !== 'string'))) throw new Error('Invalid session bindings.')
   } catch (error) {
     throw new Error(`Viewer data is unreadable or invalid: ${path}. The original was not changed. Stop all Viewers, inspect it, and restore a verified backup if available (${path}.bak). ${error instanceof Error ? error.message : ''}`, { cause: error })
   }

@@ -1,6 +1,8 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { z } from 'zod'
 
+export const MAX_WHITEBOARD_BYTES = 32 * 1024 * 1024
+export const MAX_WHITEBOARD_IMAGE_BYTES = 10 * 1024 * 1024
 export const whiteboardTemplates = ['blank', 'quadrant', 'timeline', 'mindmap', 'user-story', 'service-blueprint'] as const
 export type WhiteboardTemplate = typeof whiteboardTemplates[number]
 
@@ -21,7 +23,7 @@ const node = z.object({
     z.object({ kind: z.literal('user-story'), field: z.enum(['role', 'want', 'benefit']) }).strict(),
     z.object({ kind: z.literal('shape'), shape: z.enum(['rect', 'round', 'ellipse', 'diamond', 'pill']) }).strict(),
     z.object({ kind: z.literal('stroke'), points: z.array(point).min(1).max(4_000), width: z.number().finite().min(1).max(40), color: z.string().max(64) }).strict(),
-    z.object({ kind: z.literal('image'), dataUrl: z.string().max(140_000).regex(/^data:image\/(png|jpeg|gif|webp);base64,/), alt: z.string().max(500) }).strict()
+    z.object({ kind: z.literal('image'), dataUrl: z.string().max(Math.ceil(MAX_WHITEBOARD_IMAGE_BYTES / 3) * 4 + 32).regex(/^data:image\/(png|jpeg|gif|webp);base64,/).optional(), assetId: z.string().regex(/^(png|jpeg|gif|webp)-[a-f0-9]{64}$/).optional(), alt: z.string().max(500) }).strict()
   ])
 }).strict()
 const connection = z.object({ id: safeId, pageId: safeId.default('page-1'), from: safeId.optional(), to: safeId.optional(), start: point.optional(), end: point.optional(), fromSide: z.enum(['top', 'right', 'bottom', 'left']), toSide: z.enum(['top', 'right', 'bottom', 'left']), route: z.enum(['straight', 'elbow', 'curved']), jog: z.number().finite().min(-100_000).max(100_000).optional(), bends: z.object({ first: z.enum(['h', 'v']), at: z.array(z.number().finite().min(-1_000_000).max(1_000_000)).max(64) }).strict().optional(), curve: z.number().finite().min(-0.75).max(0.75).optional(), fromHead: z.enum(['none', 'arrow', 'circle']).optional(), toHead: z.enum(['none', 'arrow', 'circle']).optional(), label: z.string().max(500), locked: z.boolean() }).strict()
@@ -44,6 +46,7 @@ export const whiteboardDocumentSchema = z.object({
   const pages = new Set(doc.pages.map(item => item.id))
   if (pages.size !== doc.pages.length || !pages.has(doc.activePageId)) ctx.addIssue({ code: 'custom', path: ['activePageId'], message: 'Active page is missing or page IDs are duplicated.' })
   doc.nodes.forEach((item, i) => {
+    if (item.payload.kind === 'image' && Boolean(item.payload.dataUrl) === Boolean(item.payload.assetId)) ctx.addIssue({ code: 'custom', path: ['nodes', i, 'payload'], message: 'Image must have exactly one data URL or asset ID.' })
     if (!pages.has(item.pageId)) ctx.addIssue({ code: 'custom', path: ['nodes', i, 'pageId'], message: 'Node page does not exist.' })
     if (item.parentId && (!nodeIds.has(item.parentId) || doc.nodes.find(parent => parent.id === item.parentId)?.pageId !== item.pageId)) ctx.addIssue({ code: 'custom', path: ['nodes', i, 'parentId'], message: 'Parent node does not exist on this page.' })
   })
@@ -77,17 +80,47 @@ export function createWhiteboardDocument(title: string, template: WhiteboardTemp
   const pageId = 'page-1'
   const doc: WhiteboardDocument = { schemaVersion: 2, id, title: title.trim() || '未命名白板', template, createdAt: stamp, updatedAt: stamp, activePageId: pageId, pages: [{ id: pageId, name: 'Page 1', createdAt: stamp, view: { x: 0, y: 0, zoom: 1 } }], grid: { visible: true, snap: false, size: 24 }, timer: { durationSeconds: 300, endsAt: null }, nodes: [], connections: [], structures: [] }
   const add = (type: WhiteboardDocument['nodes'][number]['type'], x: number, y: number, text: string, payload: WhiteboardDocument['nodes'][number]['payload'] = { kind: 'plain' }, parentId?: string) => {
-    const item = { id: randomUUID(), type, pageId, x, y, rotation: 0, width: type === 'lane' ? 760 : 180, height: type === 'lane' ? 180 : 88, z: doc.nodes.length, locked: false, text, parentId, author: 'You', style: { fill: '#91d98e', stroke: '#75c878', color: '#162d1a', fontSize: 16, bold: false, italic: false, underline: false, align: 'left' as const }, payload }
+    const item = { id: randomUUID(), type, pageId, x, y, rotation: 0, width: type === 'lane' ? 760 : 180, height: type === 'lane' ? 180 : 88, z: doc.nodes.length, locked: false, text, parentId, author: 'You', style: { fill: '#24212d', stroke: '#75658e', color: '#f5f1fb', fontSize: 16, bold: false, italic: false, underline: false, align: 'left' as const }, payload }
     doc.nodes.push(item)
     return item.id
   }
   if (template === 'quadrant') {
-    const zones = [['重要且紧急', 'urgent-important'], ['重要', 'important'], ['紧急', 'urgent'], ['稍后处理', 'later']] as const
-    zones.forEach(([text, quadrant], i) => { const id = add('container', (i % 2) * 440, Math.floor(i / 2) * 280, text, { kind: 'quadrant', quadrant }); doc.structures.push({ id, type: 'quadrant', title: text, nodeIds: [] }) })
+    const zones = [
+      { text: '重要', quadrant: 'important', x: -380, y: -240 },
+      { text: '重要且紧急', quadrant: 'urgent-important', x: 40, y: -240 },
+      { text: '稍后处理', quadrant: 'later', x: -380, y: 30 },
+      { text: '紧急', quadrant: 'urgent', x: 40, y: 30 }
+    ] as const
+    zones.forEach(({ text, quadrant, x, y }) => {
+      const id = add('container', x, y, text, { kind: 'quadrant', quadrant })
+      const item = doc.nodes.at(-1)!
+      Object.assign(item, { width: 340, height: 210, style: { ...item.style, fill: '#24212d', stroke: '#75658e', color: '#f5f1fb', fontSize: 20, bold: true } })
+      doc.structures.push({ id, type: 'quadrant', title: text, nodeIds: [] })
+    })
+    const addAxis = (start: { x: number; y: number }, end: { x: number; y: number }, fromSide: WhiteboardDocument['connections'][number]['fromSide'], toSide: WhiteboardDocument['connections'][number]['toSide']) => {
+      doc.connections.push({ id: randomUUID(), pageId, start, end, fromSide, toSide, route: 'straight', toHead: 'arrow', label: '', locked: true })
+    }
+    addAxis({ x: -430, y: 0 }, { x: 430, y: 0 }, 'left', 'right')
+    addAxis({ x: 0, y: 290 }, { x: 0, y: -290 }, 'bottom', 'top')
+    const xLabel = add('text', 90, 265, 'X  紧急程度  低 → 高')
+    Object.assign(doc.nodes.find(item => item.id === xLabel)!, { width: 280, height: 40, style: { fill: 'transparent', stroke: 'transparent', color: '#d2c5ee', fontSize: 15, bold: true, align: 'center' } })
+    const yLabel = add('text', -360, -325, 'Y  重要程度  低 ↓ 高')
+    Object.assign(doc.nodes.find(item => item.id === yLabel)!, { width: 320, height: 40, style: { fill: 'transparent', stroke: 'transparent', color: '#d2c5ee', fontSize: 15, bold: true, align: 'left' } })
   } else if (template === 'timeline') {
-    const lane = add('lane', 0, 0, '时间线', { kind: 'plain' })
-    doc.structures.push({ id: lane, type: 'timeline', title: '时间线', nodeIds: [] })
-    const milestones = ['阶段一', '阶段二', '阶段三'].map((text, i) => { const date = new Date(now); date.setUTCDate(date.getUTCDate() + i * 14); return add('milestone', 220 + i * 240, 96, text, { kind: 'date', date: date.toISOString().slice(0, 10) }, lane) }); doc.structures[0].nodeIds = milestones
+    const lane = add('lane', -520, -240, '项目时间线', { kind: 'plain' })
+    Object.assign(doc.nodes.find(item => item.id === lane)!, { width: 1040, height: 480, style: { ...doc.nodes.at(-1)!.style, fill: '#201d28', stroke: '#5d526e', color: '#f5f1fb', fontSize: 20, bold: true } })
+    doc.structures.push({ id: lane, type: 'timeline', title: '项目时间线', nodeIds: [] })
+    doc.connections.push({ id: randomUUID(), pageId, start: { x: -440, y: 0 }, end: { x: 440, y: 0 }, fromSide: 'left', toSide: 'right', route: 'straight', toHead: 'arrow', label: '', locked: true })
+    const milestones = ['阶段一', '阶段二', '阶段三'].map((text, i) => {
+      const date = new Date(now); date.setUTCDate(date.getUTCDate() + i * 14)
+      const id = add('milestone', -360 + i * 260, i === 1 ? 72 : -178, text, { kind: 'date', date: date.toISOString().slice(0, 10) }, lane)
+      const item = doc.nodes.at(-1)!
+      Object.assign(item, { width: 200, height: 108, style: { ...item.style, fill: ['#2c2638', '#26333a', '#2e332c'][i], stroke: ['#9b82c8', '#7da9bb', '#8aaa7c'][i], color: '#f5f1fb', fontSize: 17, bold: true } })
+      return id
+    })
+    doc.structures[0].nodeIds = milestones
+    const direction = add('text', 208, 24, '时间由早到晚')
+    Object.assign(doc.nodes.find(item => item.id === direction)!, { width: 220, height: 32, style: { fill: 'transparent', stroke: 'transparent', color: '#cfc2eb', fontSize: 13, bold: true, align: 'right' } })
   } else if (template === 'mindmap') {
     const root = add('note', 330, 180, '中心主题', { kind: 'mindmap', relation: 'root' })
     ;['分支一', '分支二', '分支三'].forEach((text, i) => { const child = add('note', 650, 30 + i * 160, text, { kind: 'mindmap', relation: 'child' }, root); doc.connections.push({ id: randomUUID(), pageId, from: root, to: child, fromSide: 'right', toSide: 'left', route: 'elbow', label: '', locked: false }) })

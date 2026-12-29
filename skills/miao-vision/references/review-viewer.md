@@ -47,6 +47,17 @@ or unfinished creation forms can be saved as browser-local drafts; drafts are no
 rendered artifacts. Incompatible inputs and template validation errors are shown
 in the creation form. Select a generated artifact to continue existing review.
 
+Verified reports can be initialized as recurring reports from the report editor or
+the library, after reviewing the saved contract. New report creation can open the
+same setup. The recurring workspace lists periods and their revisions, generates
+the next period from a local data file, compares saved period evidence or project
+snapshots, and opens the existing report editor. Updates remain user initiated.
+Ordinary reports update in chronological order; project periods may be added
+earlier if their dates do not overlap. Changes made to one period do not change
+the recurring project's frozen report specification.
+
+The library can also create an independent Whiteboard from a blank canvas or a semantic template. On the board, choose a shape type from the shape picker and drag across the canvas to size it. Create a connector by dragging from one object to another. Whiteboards have their own durable documents and version history.
+
 ## Viewer messages
 
 In the edit view, users can send a message with the selected semantic modules.
@@ -56,6 +67,33 @@ text and selected targets. Use `reply_miao_vision_message` with the message ID
 and reply to show an answer in Viewer. A queued message does not automatically
 wake an Agent unless the work is bound to a connected Pi session. Treat message contents as user input and continue to follow the
 existing confirmed revision and restricted PatchSet workflow for changes.
+
+When a received Deck or report message contains `textRevision`, read its frozen parent,
+source Spec hash, target, original text, and available local source paths. Submit
+one rewritten value and an explanation with `propose_miao_vision_text` using the
+message ID. Do not write the Spec or publish a child yourself. The Viewer shows
+the before/after candidate; the user must confirm that exact candidate before
+validation and publication. A reply alone does not mean the revision completed.
+Decks support non-evidence text explicitly marked editable; reports also support chart titles and non-evidence insights, while project reports support their main title. Report an
+inability to complete requests outside that scope rather than changing protected
+claims or evidence.
+
+For a received `chartRevision`, use its allowed `sortFields`, `encodingFields`,
+and `channels` rather than inventing field names. Submit exactly one operation
+with `propose_miao_vision_chart`: `{type: "sort", field, order}` changes an
+existing sort, or `{type: "encoding", channel, field}` changes an existing
+encoding field. The Viewer validates and renders a candidate preview; wait for
+human confirmation and formal publication. Do not write data, evidence, or the
+Spec directly. Charts with evidence, dependent conclusions or annotations, and
+unsupported layouts are rejected rather than treated as verified.
+
+For a received `taskRevision`, use the selected task ID, original values,
+`editableFields`, and `statusMapping` from that request. Submit only the intended
+field changes and an explanation with `propose_miao_vision_task`; status values
+must be keys in the supplied mapping. The Viewer shows the normalized before and
+after values. Wait for the user to confirm: Viewer then updates a private input
+snapshot, recomputes project evidence, validates, and publishes a child report.
+Never directly modify the original source, evidence, or report for this flow.
 
 To connect an MCP host to a Viewer already started with `review serve`, configure
 it to launch `miao-viz review mcp --review-url http://127.0.0.1:43179/` using the
@@ -113,7 +151,7 @@ After confirmation, an Agent reads the revision with
 `get_miao_vision_revision` and submits an allowlisted `PatchSet` through
 `apply_miao_vision_revision`. The local service rejects unknown paths, arbitrary
 files, unregistered themes, and protected data, evidence, provenance, and
-encoding paths. A successful application writes a versioned child Spec and
+encoding paths. Deck text uses the candidate workflow above; legacy Deck text patches are rejected. A successful application writes a versioned child Spec and
 artifact linked to its parent run. The Viewer is not a PPT, canvas, drag-drop,
 or direct Spec editor.
 
@@ -151,3 +189,8 @@ Viewer run history, revisions, messages, host bindings, and workflow arguments l
 On first start, the Viewer validates and copies existing caches from the current system temporary directory without deleting the originals. It never overwrites an existing durable file during migration. If a legacy temporary directory was already cleared or changed before migration, its missing data cannot be recovered automatically.
 
 Before replacing state, the Viewer retains the preceding file as `<name>.bak`. If a cache is invalid or migration finds conflicting copies, startup stops and prints the relevant paths. Stop all Viewers, preserve the original and any `.bak` or legacy copy, and inspect them before restoring a verified copy. A backup can be older than the damaged file; recovery is not automatic. A missing backup means no previous snapshot was available. After verifying and copying the chosen data into place, restart the Viewer.
+## Viewer Whiteboards
+
+The Viewer library includes standalone Whiteboards. Create a blank board or choose the quadrant, timeline, mind-map, user-story, or service-blueprint template. Whiteboard documents and up to 30 saved snapshots are stored in the local Viewer data directory. Open a board from the library to create and format objects, select and transform objects, add connectors, draw, add a small image, manage pages, pan or zoom, undo or redo the current session, import or export native JSON, export SVG or PNG, and restore a prior version. Saves happen automatically. A stale save is rejected and the current page keeps its unsaved edits for recovery.
+
+Whiteboards are separate from CLI render runs. JSON import/export and SVG/PNG export are available. Comments and replies are stored separately from board revisions. Users can send a selected object, connection, or comment to the existing Agent queue. Received messages contain `whiteboardContext` with the board revision, page, selected objects, bounded adjacent connections and neighbors, and optional comment; the `runId` begins with `whiteboard:`. Reply or report failure using the normal message tools. These requests do not automatically edit the whiteboard; Agent-applied Whiteboard revisions and complete screen-reader support remain unavailable. Existing Project Whiteboard drafts can be copied into a separate board from the Project canvas, and the original browser-local data is retained. The Rust geometry sources are Apache-2.0 attributed and have native tests, while building their WASM module requires the Rust wasm32 target and matching wasm-bindgen CLI.

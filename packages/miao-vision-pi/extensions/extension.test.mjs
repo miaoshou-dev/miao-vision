@@ -76,7 +76,7 @@ test('startup errors remain actionable and do not disable registered tools', asy
   const startupError = new Error('Recommended CLI 0.9.3 is required.')
   const app = harness(async () => { throw startupError })
   await assert.rejects(app.command.handler('', app.ctx), error => error === startupError)
-  assert.equal(app.tools.size, 7)
+  assert.equal(app.tools.size, 10)
   assert.equal(app.notices.length, 0)
 })
 
@@ -121,6 +121,13 @@ test('Pi notifies once per queued attempt and passes its session to the take too
     assert.deepEqual(messages[0].options, { deliverAs: 'followUp' })
     await tools.get('take_miao_vision_message').execute('x', { id: 'message-1' }, new AbortController().signal, undefined, ctx)
     assert.deepEqual(process.calls.at(-1), { name: 'take_miao_vision_message', args: { id: 'message-1', session: 'session-a' } })
+    await tools.get('propose_miao_vision_text').execute('x', { id: 'message-1', value: 'New', explanation: 'Clearer' }, new AbortController().signal, undefined, ctx)
+    assert.deepEqual(process.calls.at(-1), { name: 'propose_miao_vision_text', args: { id: 'message-1', value: 'New', explanation: 'Clearer' } })
+    const chartOperation = { type: 'sort', field: 'sales', order: 'asc' }
+    await tools.get('propose_miao_vision_chart').execute('x', { id: 'message-1', operation: chartOperation, explanation: 'Sort' }, new AbortController().signal, undefined, ctx)
+    assert.deepEqual(process.calls.at(-1), { name: 'propose_miao_vision_chart', args: { id: 'message-1', operation: chartOperation, explanation: 'Sort' } })
+    await tools.get('propose_miao_vision_task').execute('x', { id: 'message-1', changes: { owner: '王' }, explanation: 'Update' }, new AbortController().signal, undefined, ctx)
+    assert.deepEqual(process.calls.at(-1), { name: 'propose_miao_vision_task', args: { id: 'message-1', changes: { owner: '王' }, explanation: 'Update' } })
     attempt = 1
     await waitFor(() => messages.length === 2)
   } finally { await events.get('session_shutdown')(); await new Promise(resolve => server.close(resolve)) }

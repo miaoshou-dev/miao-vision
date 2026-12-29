@@ -7,6 +7,11 @@ describe('Viewer creation requests', () => {
     expect(viewerTemplates().project.some(item => item.id === 'project-periodic')).toBe(true)
     expect(() => parseCreateRequest({ kind: 'deck', input: '/tmp/data.csv', intent: 'review', template: 'data-poster-ranking' })).toThrow('Template')
   })
+  it('exposes readable Chinese names while preserving internal template ids', () => {
+    const snapshot = viewerTemplates().report.find(item => item.id === 'snapshot-overview')
+    expect(snapshot).toMatchObject({ name: '静态对比与排名', description: expect.stringContaining('没有日期字段') })
+    expect(viewerTemplates().deck[0]).toMatchObject({ id: 'executive-brief', name: '高管简报' })
+  })
   it('requires absolute local inputs and project mappings and dates', () => {
     expect(() => parseCreateRequest({ kind: 'report', input: 'data.csv', intent: 'review', template: 'composition-review' })).toThrow('absolute')
     expect(() => parseCreateRequest({ kind: 'project', input: '/tmp/data.csv', intent: 'review', template: 'project-periodic' })).toThrow('configuration')

@@ -1,12 +1,15 @@
+import { handleWhiteboardCollaboration } from './review-whiteboard-collaboration-api'
+import type { ReviewConversationStore } from './review-conversation'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ReviewWhiteboardStore, WhiteboardConflictError } from './review-whiteboard-store'
-import { whiteboardTemplates } from './review-whiteboard-model'
+import { MAX_WHITEBOARD_BYTES, MAX_WHITEBOARD_IMAGE_BYTES, whiteboardTemplates } from './review-whiteboard-model'
 import { whiteboardPageHtml } from './review-whiteboard-page'
 
-export async function handleWhiteboardRequest(request: IncomingMessage, response: ServerResponse, store: ReviewWhiteboardStore): Promise<boolean> {
+export async function handleWhiteboardRequest(request: IncomingMessage, response: ServerResponse, store: ReviewWhiteboardStore, conversations?: ReviewConversationStore): Promise<boolean> {
   const url = new URL(request.url ?? '/', 'http://127.0.0.1')
+  if (await handleWhiteboardCollaboration(request, response, store, conversations)) return true
   if (request.method === 'GET' && (url.pathname === '/whiteboard-geometry.js' || url.pathname === '/whiteboard-geometry.wasm')) {
     const wasm = url.pathname.endsWith('.wasm')
     try {
@@ -24,6 +27,23 @@ export async function handleWhiteboardRequest(request: IncomingMessage, response
     response.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' })
     response.end(whiteboardPageHtml(decodeURIComponent(page[1])))
     return true
+  }
+  const imageMatch = /^\/api\/whiteboard-assets\/((?:png|jpeg|gif|webp)-[a-f0-9]{64})$/.exec(url.pathname)
+  if (request.method === 'GET' && imageMatch) {
+    try {
+      const image = store.assets.read(imageMatch[1])
+      response.writeHead(200, { 'content-type': image.mime, 'x-content-type-options': 'nosniff', 'cache-control': 'private, max-age=31536000, immutable' })
+      response.end(image.bytes)
+    } catch { return json(response, 404, { ok: false, code: 'WHITEBOARD_ASSET_NOT_FOUND', message: 'Whiteboard image is missing or damaged.' }) }
+    return true
+  }
+  if (request.method === 'POST' && url.pathname === '/api/whiteboard-assets') {
+    if (!sameOriginRequest(request)) return json(response, 403, { ok: false, code: 'ORIGIN_FORBIDDEN', message: 'Image upload must originate from this local Viewer.' })
+    try {
+      const mime = request.headers['content-type'] ?? ''
+      const bytes = await readBytes(request, MAX_WHITEBOARD_IMAGE_BYTES)
+      return json(response, 201, { ok: true, value: { assetId: store.assets.put(bytes, mime) } })
+    } catch (error) { return json(response, 400, { ok: false, code: 'WHITEBOARD_ASSET_FAILED', message: error instanceof Error ? error.message : 'Image upload failed.' }) }
   }
   if (url.pathname === '/api/whiteboards/templates' && request.method === 'GET') return json(response, 200, { ok: true, value: whiteboardTemplates })
   if (url.pathname === '/api/whiteboards' && request.method === 'GET') return json(response, 200, { ok: true, value: store.list() })
@@ -86,16 +106,46 @@ function json(response: ServerResponse, status: number, value: unknown): true {
   return true
 }
 function sameOriginJsonRequest(request: IncomingMessage): boolean {
+  return sameOriginRequest(request) && Boolean(request.headers['content-type']?.startsWith('application/json'))
+}
+function sameOriginRequest(request: IncomingMessage): boolean {
   const host = request.headers.host ?? ''
-  return /^127\.0\.0\.1:\d+$/.test(host) && request.headers.origin === `http://${host}` && Boolean(request.headers['content-type']?.startsWith('application/json'))
+  return /^127\.0\.0\.1:\d+$/.test(host) && request.headers.origin === `http://${host}`
 }
 function readBody(request: IncomingMessage): Promise<Record<string, unknown> | null> {
-  return new Promise(resolveBody => {
-    let body = '', tooLarge = Number(request.headers['content-length'] ?? 0) > 512 * 1024
-    if (tooLarge) { resolveBody(null); return }
-    request.setEncoding('utf8')
-    request.on('data', chunk => { body += chunk; if (Buffer.byteLength(body) > 512 * 1024) tooLarge = true })
-    request.on('end', () => { try { const value = JSON.parse(body); resolveBody(!tooLarge && value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null) } catch { resolveBody(null) } })
+  const limit = MAX_WHITEBOARD_BYTES + 1024 * 1024
+  return new Promise((resolveBody, rejectBody) => {
+    const chunks: Buffer[] = []
+    let size = 0, tooLarge = Number(request.headers['content-length'] ?? 0) > limit
+    request.on('data', (chunk: Buffer | string) => {
+      if (tooLarge) return
+      const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
+      size += buffer.length
+      if (size > limit) { tooLarge = true; chunks.length = 0; return }
+      chunks.push(buffer)
+    })
+    request.on('end', () => {
+      try {
+        if (tooLarge) return rejectBody(new Error('Whiteboard request exceeds the 33 MiB limit.'))
+        const value: unknown = JSON.parse(Buffer.concat(chunks).toString('utf8'))
+        resolveBody(value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null)
+      } catch { resolveBody(null) }
+    })
     request.on('error', () => resolveBody(null))
+  })
+}
+
+function readBytes(request: IncomingMessage, limit: number): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = []
+    let size = 0, tooLarge = Number(request.headers['content-length'] ?? 0) > limit
+    request.on('data', (chunk: Buffer | string) => {
+      if (tooLarge) return
+      const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
+      size += bytes.length
+      if (size > limit) { tooLarge = true; chunks.length = 0 } else chunks.push(bytes)
+    })
+    request.on('end', () => tooLarge ? reject(new Error('Image exceeds the 10 MiB limit.')) : resolve(Buffer.concat(chunks)))
+    request.on('error', reject)
   })
 }

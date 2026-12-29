@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { createWhiteboardDocument, whiteboardDocumentSchema } from './review-whiteboard-model'
+import { createWhiteboardDocument, whiteboardDocumentSchema, whiteboardRevision } from './review-whiteboard-model'
 import { ReviewWhiteboardStore, WhiteboardConflictError } from './review-whiteboard-store'
 
 const directories: string[] = []
@@ -24,6 +24,47 @@ describe('ReviewWhiteboardStore', () => {
     expect(blueprint.structures.every(item => item.nodeIds.length === 1 && blueprint.nodes.find(node => node.id === item.nodeIds[0])?.parentId === item.id)).toBe(true)
     expect(whiteboardDocumentSchema.safeParse({ ...board, connections: [{ ...board.connections[0], to: 'missing', end: { x: 0, y: 0 } }] }).success).toBe(false)
     expect(whiteboardDocumentSchema.safeParse({ ...board, structures: [{ id: 'missing', type: 'group', title: 'broken', nodeIds: [] }] }).success).toBe(false)
+  })
+
+  // @lat: [[tests#Viewer Whiteboard#Creates validated semantic templates#Shows timeline dates and direction]]
+  it('places dated milestones around a labeled left-to-right timeline axis', () => {
+    const timeline = createWhiteboardDocument('Timeline', 'timeline', new Date('2026-12-28T00:00:00.000Z'))
+    const lane = timeline.nodes.find(item => item.type === 'lane')!
+    const milestones = timeline.nodes.filter(item => item.type === 'milestone')
+    expect(lane).toMatchObject({ x: -520, y: -240, width: 1040, height: 480, text: '项目时间线' })
+    expect(milestones.map(item => [item.x, item.y, item.width, item.height, item.text, item.payload.kind === 'date' ? item.payload.date : ''])).toEqual([
+      [-360, -178, 200, 108, '阶段一', '2026-12-28'],
+      [-100, 72, 200, 108, '阶段二', '2027-01-11'],
+      [160, -178, 200, 108, '阶段三', '2027-01-25']
+    ])
+    expect(timeline.connections).toHaveLength(1)
+    expect(timeline.connections[0]).toMatchObject({ start: { x: -440, y: 0 }, end: { x: 440, y: 0 }, toHead: 'arrow' })
+    expect(timeline.nodes.find(item => item.text === '时间由早到晚')).toMatchObject({ x: 208, y: 24, width: 220 })
+  })
+
+  // @lat: [[tests#Viewer Whiteboard#Creates validated semantic templates#Shows quadrant positions and labeled axes]]
+  it('places quadrant panels around editable importance and urgency axes', () => {
+    const quadrant = createWhiteboardDocument('Priorities', 'quadrant')
+    const zones = Object.fromEntries(quadrant.nodes.filter(item => item.payload.kind === 'quadrant').map(item => item.payload.kind === 'quadrant' ? [item.payload.quadrant, item] : ['', item]))
+    expect(zones.important).toMatchObject({ x: -380, y: -240, width: 340, height: 210, text: '重要' })
+    expect(zones['urgent-important']).toMatchObject({ x: 40, y: -240, text: '重要且紧急' })
+    expect(zones.later).toMatchObject({ x: -380, y: 30, text: '稍后处理' })
+    expect(zones.urgent).toMatchObject({ x: 40, y: 30, text: '紧急' })
+    expect(quadrant.connections).toHaveLength(2)
+    expect(quadrant.connections.map(item => [item.start, item.end])).toEqual([[{ x: -430, y: 0 }, { x: 430, y: 0 }], [{ x: 0, y: 290 }, { x: 0, y: -290 }]])
+    expect(quadrant.nodes.filter(item => item.type === 'text').map(item => item.text)).toEqual(['X  紧急程度  低 → 高', 'Y  重要程度  低 ↓ 高'])
+    expect(whiteboardDocumentSchema.safeParse(quadrant).success).toBe(true)
+  })
+
+  // @lat: [[tests#Viewer Whiteboard#Keeps multiple whiteboards accessible]]
+  it('keeps earlier whiteboards in the library when another is created', () => {
+    const path = directory(), store = new ReviewWhiteboardStore(path)
+    const first = store.create('demo1', 'quadrant')
+    const second = store.create('demo2', 'timeline')
+    expect(store.list().map(board => board.title)).toEqual(['demo2', 'demo1'])
+    const reopened = new ReviewWhiteboardStore(path)
+    expect(reopened.get(first.document.id)?.document.title).toBe('demo1')
+    expect(reopened.get(second.document.id)?.document.title).toBe('demo2')
   })
 
   // @lat: [[tests#Viewer Whiteboard#Persists versions and rejects stale saves]]
@@ -81,4 +122,26 @@ describe('ReviewWhiteboardStore', () => {
     expect(draft.objects).toHaveLength(2)
     expect(new ReviewWhiteboardStore(path).get(record.document.id)?.document.connections).toHaveLength(1)
   })
+  // @lat: [[tests#Viewer Whiteboard#Stores image assets separately and preserves history]]
+  it('migrates legacy inline images on save, deduplicates them, and restores old snapshots', () => {
+    const path = directory(), base = createWhiteboardDocument('Legacy image', 'blank')
+    const template = createWhiteboardDocument('Sample', 'mindmap').nodes[0]
+    const bytes = Buffer.from('old image bytes'), dataUrl = 'data:image/png;base64,' + bytes.toString('base64')
+    const image = { ...template, id: 'image', type: 'image', payload: { kind: 'image', dataUrl, alt: 'old.png' } }
+    const legacy = whiteboardDocumentSchema.parse({ ...base, nodes: [image] }), revision = whiteboardRevision(legacy)
+    writeFileSync(join(path, 'whiteboards.json'), JSON.stringify({ [base.id]: { document: legacy, revision, versions: [{ id: revision.slice(0, 16), createdAt: base.createdAt, note: 'old', revision, document: legacy }] } }))
+    const store = new ReviewWhiteboardStore(path), saved = store.save(base.id, revision, legacy)
+    const payload = saved.document.nodes[0].payload
+    expect(payload.kind).toBe('image')
+    if (payload.kind !== 'image' || !payload.assetId) throw new Error('Expected a stored image')
+    expect(payload.dataUrl).toBeUndefined()
+    expect(store.assets.read(payload.assetId).bytes).toEqual(bytes)
+    expect(store.assets.put(bytes, 'image/png')).toBe(payload.assetId)
+    const restored = store.restore(base.id, revision.slice(0, 16), saved.revision)
+    expect(restored.document.nodes[0].payload).toEqual(payload)
+    expect(new ReviewWhiteboardStore(path).get(base.id)?.document.nodes[0].payload).toEqual(payload)
+    expect(() => store.save(base.id, restored.revision, { ...restored.document, nodes: [{ ...restored.document.nodes[0], payload: { kind: 'image', assetId: 'png-' + '0'.repeat(64), alt: '' } }] })).toThrow('missing')
+    expect(store.get(base.id)?.revision).toBe(restored.revision)
+  })
+
 })

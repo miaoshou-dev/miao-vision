@@ -1,7 +1,7 @@
 import { execFileSync, spawn } from 'node:child_process'
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { startReviewServer, type ReviewServer } from './review-server'
 
@@ -72,7 +72,10 @@ describe('review workflow smoke', () => {
         dataFingerprint: expect.stringMatching(/^[a-f0-9]{64}$/)
       },
       composition: {
-        charts: expect.any(Array), insights: expect.any(Array), evidence: expect.any(Array)
+        sourceSpecPath: specPath, sourceSpecHash: expect.stringMatching(/^[a-f0-9]{64}$/),
+        sourceInputPath: resolve(fixture), sourceInputHash: expect.stringMatching(/^[a-f0-9]{64}$/),
+        sourceContextPath: contextPath, sourceContextHash: expect.stringMatching(/^[a-f0-9]{64}$/),
+        sourceOptions: {}, charts: expect.any(Array), insights: expect.any(Array), evidence: expect.any(Array)
       },
       evidenceItems: expect.arrayContaining([expect.objectContaining({ id: expect.any(String), query: expect.any(String) })])
     })
@@ -80,6 +83,18 @@ describe('review workflow smoke', () => {
     expect(history?.artifact).toMatchObject({
       specHash: run?.artifact?.fingerprints?.specHash,
       dataFingerprint: run?.artifact?.fingerprints?.dataFingerprint
+    })
+  }, 30_000)
+
+  it('records project configuration and period alongside the report sources', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'miao-review-project-'))
+    const { createViewerArtifact } = await import('./review-create')
+    const result = await createViewerArtifact({ kind: 'project', input: resolve('test_data/project_reports/normal-1.csv'), intent: '项目进展', template: 'project-periodic', projectConfig: resolve('test_data/project_reports/config.json'), periodStart: '2026-10-01', periodEnd: '2026-10-07' }, dir, server.url, cliPath)
+    expect(server.store.get(result.runId)?.artifact?.composition).toMatchObject({
+      sourceInputPath: expect.stringMatching(/input\.csv$/), sourceInputHash: expect.stringMatching(/^[a-f0-9]{64}$/),
+      sourceContextPath: result.context, sourceContextHash: expect.stringMatching(/^[a-f0-9]{64}$/),
+      sourceProjectConfigPath: expect.stringMatching(/project-config\.json$/), sourceProjectConfigHash: expect.stringMatching(/^[a-f0-9]{64}$/),
+      sourceProjectPeriod: { start: '2026-10-01', end: '2026-10-07' }
     })
   }, 30_000)
 
@@ -95,6 +110,7 @@ describe('review workflow smoke', () => {
     ])
     await expect(render('deck-parent', parentSpec)).resolves.toMatchObject({ ok: true })
     await expect(render('deck-child', childSpec, 'deck-parent')).resolves.toMatchObject({ ok: true })
+    expect(server.store.get('deck-child')?.artifact?.composition?.sourceInputPath).toContain('sales.csv')
     const mapped = await (await fetch(`${server.url}api/runs/deck-child/spec-map`)).json()
     expect(mapped).toMatchObject({ value: { items: expect.arrayContaining([
       expect.objectContaining({ kind: 'slide', path: 'slides[1]' }),

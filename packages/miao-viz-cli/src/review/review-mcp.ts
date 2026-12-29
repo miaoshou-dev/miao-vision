@@ -66,7 +66,7 @@ export async function runReviewMcp(options: ReviewMcpOptions = {}): Promise<void
   await close()
 }
 
-async function handleRequest(request: JsonRpcRequest, server: ReviewServer, workflowArgs: WorkflowRegistry, activeChildren: Set<ChildProcess>): Promise<unknown> {
+export async function handleRequest(request: JsonRpcRequest, server: ReviewServer, workflowArgs: WorkflowRegistry, activeChildren: Set<ChildProcess>): Promise<unknown> {
   if (request.method === 'initialize') {
     return { protocolVersion: '2024-11-05', capabilities: { tools: {} }, serverInfo: { name: 'miao-viz', version: packageJson.version } }
   }
@@ -81,7 +81,16 @@ async function handleRequest(request: JsonRpcRequest, server: ReviewServer, work
       } },
       { name: 'take_miao_vision_message', description: 'Receive the next queued Viewer message and its artifact context. Returns null when no message is waiting.', inputSchema: { type: 'object', properties: { id: { type: 'string', description: 'Optional exact message ID.' }, session: { type: 'string', description: 'Optional owning host session.' } } } },
       { name: 'reply_miao_vision_message', description: 'Reply to a received Viewer message. This does not change the artifact.', inputSchema: { type: 'object', required: ['id', 'reply'], properties: { id: { type: 'string' }, reply: { type: 'string' } } } },
+      { name: 'propose_miao_vision_chart', description: 'Propose one chart sort or encoding-field change for a received chartRevision message. Viewer validates and renders a preview; the user must confirm before publication.', inputSchema: { type: 'object', required: ['id', 'operation', 'explanation'], properties: { id: { type: 'string' }, operation: { type: 'object', description: '{type: sort, field, order: asc|desc} or {type: encoding, channel, field}' }, explanation: { type: 'string' } } } },
+      { name: 'propose_miao_vision_task', description: 'Propose changes to the selected project task in a received taskRevision message. Use mapped task fields and configured raw status values. The Viewer shows the candidate and requires user confirmation before regenerating evidence and publishing.', inputSchema: { type: 'object', required: ['id', 'changes', 'explanation'], properties: { id: { type: 'string' }, changes: { type: 'object' }, explanation: { type: 'string' } } } },
+      { name: 'propose_miao_vision_text', description: 'Submit a text rewrite candidate for a received Viewer textRevision message. This does not publish; the user must review and confirm the exact candidate.', inputSchema: { type: 'object', required: ['id', 'value', 'explanation'], properties: { id: { type: 'string' }, value: { type: 'string' }, explanation: { type: 'string' } } } },
       { name: 'fail_miao_vision_message', description: 'Report that a received Viewer request could not be completed.', inputSchema: { type: 'object', required: ['id', 'error'], properties: { id: { type: 'string' }, error: { type: 'string' } } } },
+      { name: 'list_miao_vision_whiteboards', description: 'Lists durable local Miao Vision Whiteboards with IDs, revisions, and version counts.', inputSchema: { type: 'object', properties: {} } },
+      { name: 'get_miao_vision_whiteboard', description: 'Reads a Whiteboard document and its current revision. Use this before editing.', inputSchema: { type: 'object', required: ['whiteboardId'], properties: { whiteboardId: { type: 'string' } } } },
+      { name: 'create_miao_vision_whiteboard', description: 'Creates a durable local Whiteboard using a supported semantic template.', inputSchema: { type: 'object', required: ['title', 'template'], properties: { title: { type: 'string' }, template: { type: 'string', enum: ['blank', 'quadrant', 'timeline', 'mindmap', 'user-story', 'service-blueprint'] } } } },
+      { name: 'save_miao_vision_whiteboard', description: 'Saves a complete edited Whiteboard document with optimistic revision checking. Read the current document first and preserve unrelated content.', inputSchema: { type: 'object', required: ['whiteboardId', 'expectedRevision', 'document'], properties: { whiteboardId: { type: 'string' }, expectedRevision: { type: 'string' }, document: { type: 'object', description: 'Complete Whiteboard document based on get_miao_vision_whiteboard.' }, note: { type: 'string' } } } },
+      { name: 'list_miao_vision_whiteboard_versions', description: 'Lists saved Whiteboard version metadata without document bodies.', inputSchema: { type: 'object', required: ['whiteboardId'], properties: { whiteboardId: { type: 'string' } } } },
+      { name: 'restore_miao_vision_whiteboard_version', description: 'Restores a saved Whiteboard snapshot as a new version, with current revision checking.', inputSchema: { type: 'object', required: ['whiteboardId', 'versionId', 'expectedRevision'], properties: { whiteboardId: { type: 'string' }, versionId: { type: 'string' }, expectedRevision: { type: 'string' } } } },
       { name: 'get_miao_vision_revision', description: 'Reads a Viewer revision request and its human-readable plan. The plan must be confirmed in Viewer before applying.', inputSchema: { type: 'object', required: ['revisionId'], properties: { revisionId: { type: 'string' } } } },
       { name: 'apply_miao_vision_revision', description: 'Applies a confirmed Viewer revision using a restricted PatchSet, validates and renders it as a child run. It cannot alter data, evidence, provenance, or arbitrary files.', inputSchema: { type: 'object', required: ['revisionId', 'patchSet'], properties: { revisionId: { type: 'string' }, patchSet: { type: 'object', properties: { operations: { type: 'array' } } } } } }
     ] }
@@ -96,10 +105,37 @@ async function handleRequest(request: JsonRpcRequest, server: ReviewServer, work
   if (name === 'run_miao_viz') return { content: [{ type: 'text', text: JSON.stringify(await runWorkflow(args, server, workflowArgs, activeChildren)) }] }
   if (name === 'take_miao_vision_message') return { content: [{ type: 'text', text: JSON.stringify(await conversationAction(server, 'take', { id: stringArg(args, 'id'), session: stringArg(args, 'session') })) }] }
   if (name === 'reply_miao_vision_message') return { content: [{ type: 'text', text: JSON.stringify(await conversationAction(server, 'reply', { id: stringArg(args, 'id'), reply: stringArg(args, 'reply') })) }] }
+  if (name === 'propose_miao_vision_chart') return { content: [{ type: 'text', text: JSON.stringify(await conversationAction(server, 'propose-chart', { id: stringArg(args, 'id'), operation: args.operation, explanation: stringArg(args, 'explanation') })) }] }
+  if (name === 'propose_miao_vision_task') return { content: [{ type: 'text', text: JSON.stringify(await conversationAction(server, 'propose-task', { id: stringArg(args, 'id'), changes: args.changes, explanation: stringArg(args, 'explanation') })) }] }
+  if (name === 'propose_miao_vision_text') return { content: [{ type: 'text', text: JSON.stringify(await conversationAction(server, 'propose-text', { id: stringArg(args, 'id'), value: stringArg(args, 'value'), explanation: stringArg(args, 'explanation') })) }] }
   if (name === 'fail_miao_vision_message') return { content: [{ type: 'text', text: JSON.stringify(await conversationAction(server, 'fail', { id: stringArg(args, 'id'), error: stringArg(args, 'error') })) }] }
+  if (name === 'list_miao_vision_whiteboards') return { content: [{ type: 'text', text: JSON.stringify(await whiteboardRequest(server, '/api/whiteboards')) }] }
+  if (name === 'get_miao_vision_whiteboard') return { content: [{ type: 'text', text: JSON.stringify(await whiteboardRequest(server, `/api/whiteboards/${encodeURIComponent(requiredString(args, 'whiteboardId'))}`)) }] }
+  if (name === 'create_miao_vision_whiteboard') return { content: [{ type: 'text', text: JSON.stringify(await whiteboardRequest(server, '/api/whiteboards', 'POST', { title: requiredString(args, 'title'), template: requiredString(args, 'template') })) }] }
+  if (name === 'save_miao_vision_whiteboard') return { content: [{ type: 'text', text: JSON.stringify(await whiteboardRequest(server, `/api/whiteboards/${encodeURIComponent(requiredString(args, 'whiteboardId'))}`, 'PUT', { expectedRevision: requiredString(args, 'expectedRevision'), document: args.document, note: stringArg(args, 'note') })) }] }
+  if (name === 'list_miao_vision_whiteboard_versions') return { content: [{ type: 'text', text: JSON.stringify(await whiteboardRequest(server, `/api/whiteboards/${encodeURIComponent(requiredString(args, 'whiteboardId'))}/versions`)) }] }
+  if (name === 'restore_miao_vision_whiteboard_version') return { content: [{ type: 'text', text: JSON.stringify(await whiteboardRequest(server, `/api/whiteboards/${encodeURIComponent(requiredString(args, 'whiteboardId'))}/restore`, 'POST', { versionId: requiredString(args, 'versionId'), expectedRevision: requiredString(args, 'expectedRevision') })) }] }
   if (name === 'get_miao_vision_revision') return { content: [{ type: 'text', text: JSON.stringify(await revisionRequest(server, stringArg(args, 'revisionId'))) }] }
   if (name === 'apply_miao_vision_revision') return { content: [{ type: 'text', text: JSON.stringify(await applyRevisionRequest(server, stringArg(args, 'revisionId'), args.patchSet)) }] }
   throw new Error(`Unknown MCP tool: ${name}`)
+}
+
+async function whiteboardRequest(server: ReviewServer, path: string, method = 'GET', body?: Record<string, unknown>): Promise<unknown> {
+  const origin = new URL(server.url).origin
+  const response = await fetch(new URL(path, server.url), {
+    method,
+    headers: { origin, ...(body ? { 'content-type': 'application/json' } : {}) },
+    ...(body ? { body: JSON.stringify(body) } : {})
+  })
+  const result = await response.json() as { ok?: boolean; value?: unknown; code?: string; message?: string }
+  if (!response.ok || result.ok !== true) throw new Error(`${result.code ? `${result.code}: ` : ''}${result.message ?? 'Whiteboard request failed.'}`)
+  return result.value
+}
+
+function requiredString(args: Record<string, unknown>, key: string): string {
+  const value = stringArg(args, key)
+  if (!value) throw new Error(`${key} is required.`)
+  return value
 }
 
 async function revisionRequest(server: ReviewServer, revisionId?: string): Promise<unknown> {
@@ -205,7 +241,7 @@ async function attachViewer(value: string): Promise<ReviewServer> {
   return { url: url.origin + '/', port: Number(url.port), store: undefined as unknown as ReviewServer['store'], close: async () => {} }
 }
 
-async function conversationAction(server: ReviewServer, action: 'take' | 'reply' | 'fail', body: Record<string, unknown>): Promise<unknown> {
+async function conversationAction(server: ReviewServer, action: 'take' | 'reply' | 'fail' | 'propose-text' | 'propose-chart' | 'propose-task', body: Record<string, unknown>): Promise<unknown> {
   const origin = new URL(server.url).origin
   const response = await fetch(new URL(`/api/conversation/${action}`, server.url), { method: 'POST', headers: { 'content-type': 'application/json', origin }, body: JSON.stringify(body) })
   const result = await response.json() as { ok?: boolean; value?: unknown; message?: string }

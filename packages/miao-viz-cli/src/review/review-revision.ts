@@ -5,7 +5,7 @@ import { artifactSpecMap } from './review-p2'
 
 const targetSchema = z.object({
   id: z.string().min(1).max(300),
-  kind: z.enum(['title', 'section', 'kpi', 'table', 'chart', 'insight', 'slide', 'slideTitle', 'slideClaim', 'slideSubtitle', 'slideByline', 'posterTitle', 'posterSubtitle', 'posterMetric', 'posterChart', 'posterCopy', 'posterFooter']),
+  kind: z.enum(['title', 'section', 'kpi', 'table', 'chart', 'insight', 'slide', 'slideTitle', 'slideClaim', 'slideSubtitle', 'slideByline', 'slideBullet', 'slideAnnotation', 'posterTitle', 'posterSubtitle', 'posterMetric', 'posterChart', 'posterCopy', 'posterFooter']),
   path: z.string().min(1).max(300),
   title: z.string().max(1000).optional(),
   evidenceIds: z.array(z.string().min(1).max(300)).max(30).default([])
@@ -86,6 +86,7 @@ export function validatePatchSet(request: RevisionRequest, patchSet: PatchSet, t
   const allowed = new Set(request.targets.flatMap(target => allowedPaths(target)))
   if (request.theme) allowed.add(request.theme.path)
   for (const operation of patchSet.operations) {
+    if (request.kind === 'deck' && /^slides\[\d+\]\.(?:title|claim|eyebrow|annotation|bullets\[\d+\])$/.test(operation.path)) throw new Error('Deck text revisions require a reviewed Viewer candidate before publication.')
     if (/\b(evidence|provenance|encoding|data|input)\b/i.test(operation.path)) throw new Error(`Patch path is protected: ${operation.path}`)
     if (!allowed.has(operation.path)) throw new Error(`Patch path is not allowed by this revision request: ${operation.path}`)
     if ((operation.path === 'theme' || operation.path === 'poster.theme') && (typeof operation.value !== 'string' || !themeIds.includes(operation.value))) throw new Error(`Theme is not registered: ${String(operation.value)}`)

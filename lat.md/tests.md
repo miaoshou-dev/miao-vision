@@ -4,7 +4,7 @@ Tests assert evidence grounding, deterministic validation, chart selection, and 
 
 ## Unit tests
 
-Unit tests cover the analyzer, spec validation, chart catalog, instantiation, rendering, and review revisions.
+Unit tests cover the analyzer, spec validation, chart catalog, instantiation, rendering, review revisions, and discovery of existing Viewer artifacts.
 
 Tests in [[packages/miao-viz-cli/src]] cover report validation fixes ([[packages/miao-viz-cli/src/report-validation-fixes.test.ts]]), deck behavior ([[packages/miao-viz-cli/src/deck.test.ts]]), and poster rendering ([[packages/miao-viz-cli/src/poster.test.ts]]). Review Viewer tests cover Deck text and chart revision flows, draft state, source recovery, and private publication ([[packages/miao-viz-cli/src/review/review-deck-text.test.ts]], [[packages/miao-viz-cli/src/review/review-deck-chart.test.ts]], [[packages/miao-viz-cli/src/review/review-deck-agent.test.ts]], [[packages/miao-viz-cli/src/review/review-deck-draft-state.test.ts]], [[packages/miao-viz-cli/src/review/review-deck-sources.test.ts]], [[packages/miao-viz-cli/src/review/review-deck-publication.test.ts]]).
 
@@ -14,6 +14,26 @@ E2E specs exercise the CLI path `profile → render → static artifact checks`.
 
 Specs under [[tests/e2e]] cover deck navigation, PDF/PNG export, poster, evidence lineage, trusted interactive reports, project reports, the review workspace ([[tests/e2e/review-workspace.spec.ts]]), and Deck chart revision candidates ([[tests/e2e/review-chart-revision.spec.ts]]). [[tests/e2e/landing.spec.ts]] checks each installation tab and its current release link. The suite intentionally does not exercise the retired SQL Workspace or Monaco editor.
 
+## Viewer Workspace
+
+Workspace tests cover empty and populated states and action visibility.
+
+[[tests/e2e/review-recurring.spec.ts]] exercises existing and new report setup, contract review, period updates, overlap rejection, comparison, and reopening. [[packages/miao-viz-cli/src/review/review-recurring-store.test.ts]] checks retention across trimming and restart.
+
+Deck tests verify that opening Agent preserves the slide canvas, labeled toolbar actions stay on one line, and the slide rail link returns to the Viewer library. Report and project browser coverage verifies selected-module and task scope and the focused Agent conversation. [[tests/e2e/review-report-chart-candidate.spec.ts]] checks report chart preview, cancellation, export, and publication; [[tests/e2e/review-project-task-candidate.spec.ts]] checks source changes, retries, snapshots, and regenerated project evidence. [[packages/miao-viz-cli/src/review/review-project-task.test.ts]] checks invalid changes and failed publication, while [[packages/miao-viz-cli/src/review/review-report-recovery.test.ts]] checks hash-bound recovery and missing project configuration.
+
+### Collapses empty version comparisons
+
+With no Viewer runs, comparison controls, previews, change details, and unavailable preview/export actions are hidden while the empty-state message stays visible. After a run appears, preview and comparison controls become available.
+
+## Viewer Home
+
+The Viewer home keeps Whiteboard creation first and presents recent work before the template library.
+
+### Keeps the library hierarchy and Whiteboard entry
+
+The home shows Whiteboard first, uses readable Chinese names and purpose descriptions for creation options, lists recent runs and existing unregistered Viewer HTML artifacts, and opens an artifact with a context-specific return link.
+
 ## Viewer Whiteboard
 
 Whiteboard tests cover typed semantic documents, durable snapshots, optimistic save conflicts, and safe handling of corrupt local storage.
@@ -21,6 +41,18 @@ Whiteboard tests cover typed semantic documents, durable snapshots, optimistic s
 ### Creates validated semantic templates
 
 Template initialization produces editable semantic nodes and connections, and document validation rejects dangling references.
+
+#### Shows quadrant positions and labeled axes
+
+The Eisenhower template places importance vertically and urgency horizontally, with visible axis directions and editable labels.
+
+#### Shows timeline dates and direction
+
+The timeline template shows a left-to-right arrow, alternating milestone cards, and visible dates for every milestone.
+
+### Keeps multiple whiteboards accessible
+
+Creating a second whiteboard preserves the first record in durable storage, and the editor left sidebar keeps both boards visible and reopenable.
 
 ### Persists versions and rejects stale saves
 
@@ -48,13 +80,35 @@ The Whiteboard route returns its own editor shell and embeds syntactically valid
 
 ### Creates and edits a native Whiteboard
 
-Browser coverage verifies Whiteboard creation, node dragging and alignment snapping, live connector preview and target feedback, sticker hover and keyboard-focus previews, click or Enter placement, WASM hit testing, and saved history.
+Browser coverage verifies Whiteboard creation and editing, direct return to the Viewer library, alignment and connector behavior, stickers, WASM hit testing, and saved history.
+
+Template views fit on first open and when a fitted viewport resizes, while the left library sidebar remains available.
 
 Browser tests also cover shape placement and sizing, note collision avoidance, selection toolbar placement, multi-selection alignment and action menus, page switching, refresh recovery, and import/export.
 
 ### Snaps moved nodes to nearby alignment guides
 
 Moving a node near another node's edge or center aligns it and displays guides during the drag. Multi-selection can align nodes by edge, center, or distribute them, and the selection menu exposes duplicate, copy, and layer-order commands.
+
+### Persists comments and replies independently
+
+Comments and replies persist outside board revisions, validate anchors and origins, and retain their original position when an object is removed.
+
+### Hands selected context to the Agent queue
+
+Selected objects and adjacent connections are delivered through the durable Agent queue with revision checks and idempotent request IDs.
+
+### Exposes durable Whiteboard operations through MCP
+
+The local Review MCP advertises Whiteboard list, read, create, save, version-list, and restore tools. Tool writes use the Viewer API's revision checks and validated durable store.
+
+### Stores image assets separately and preserves history
+
+Legacy inline images migrate on save; content-addressed assets survive reload and version restore, while missing references cannot be saved.
+
+### Saves and imports larger image documents
+
+The Whiteboard API extracts legacy inline images when saving or importing and preserves their bytes in separate content-addressed assets. Browser coverage checks an image follows the full pointer drag and retains its position after reload.
 
 ### Imports native Whiteboard JSON safely
 

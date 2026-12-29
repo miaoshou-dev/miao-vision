@@ -90,4 +90,56 @@ describe('Whiteboard HTTP handler', () => {
     expect(stale.status).toBe(409)
     expect(JSON.parse(stale.body).code).toBe('WHITEBOARD_CONFLICT')
   })
+  // @lat: [[tests#Viewer Whiteboard#Saves and imports larger image documents]]
+  it('saves, reloads and imports an image document larger than the old request limit', async () => {
+    const store = setup(), initial = store.create('Large', 'blank'), base = initial.document
+    const image = { ...base.nodes[0], id: 'image-1', type: 'image', pageId: base.activePageId, x: 0, y: 0, width: 320, height: 240, rotation: 0, z: 0, locked: false, text: '', author: 'You', style: { fill: 'transparent', stroke: 'transparent', color: '#eee', fontSize: 16, bold: false, italic: false, underline: false, align: 'left' }, payload: { kind: 'image', dataUrl: 'data:image/png;base64,' + Buffer.alloc(600_000).toString('base64'), alt: 'large.png' } }
+    const document = { ...base, nodes: [image] }, saved = response()
+    await handleWhiteboardRequest(request('PUT', `/api/whiteboards/${base.id}`, { expectedRevision: initial.revision, document }) as never, saved as never, store)
+    expect(saved.status).toBe(200)
+    const fetched = response()
+    await handleWhiteboardRequest(request('GET', `/api/whiteboards/${base.id}`) as never, fetched as never, store)
+    const assetId = JSON.parse(fetched.body).value.document.nodes[0].payload.assetId
+    expect(assetId).toMatch(/^png-[a-f0-9]{64}$/)
+    expect(store.assets.read(assetId).bytes).toEqual(Buffer.alloc(600_000))
+    const imported = response()
+    await handleWhiteboardRequest(request('POST', '/api/whiteboards/import', { document }) as never, imported as never, store)
+    expect(imported.status).toBe(201)
+    expect(JSON.parse(imported.body).value.document.nodes[0].payload.assetId).toBe(assetId)
+  })
+
+  it('rejects an oversized request with a useful error without changing the board', async () => {
+    const store = setup(), board = store.create('Limit', 'blank'), tooLarge = request('PUT', `/api/whiteboards/${board.document.id}`, { expectedRevision: board.revision, document: board.document })
+    tooLarge.headers['content-length'] = String(34 * 1024 * 1024)
+    const rejected = response()
+    await handleWhiteboardRequest(tooLarge as never, rejected as never, store)
+    expect(rejected.status).toBe(400)
+    expect(JSON.parse(rejected.body).message).toContain('33 MiB')
+    expect(store.get(board.document.id)?.revision).toBe(board.revision)
+  })
+
+  it('enforces local origins for uploads and serves deduplicated image bytes', async () => {
+    const store = setup(), bytes = Buffer.from('image bytes')
+    const upload = () => {
+      const stream = Readable.from([bytes]) as Readable & { method: string; url: string; headers: Record<string, string> }
+      stream.method = 'POST'; stream.url = '/api/whiteboard-assets'
+      stream.headers = { host: '127.0.0.1:43179', origin: 'http://127.0.0.1:43179', 'content-type': 'image/png' }
+      return stream
+    }
+    const denied = upload(); denied.headers.origin = 'https://remote.invalid'
+    const forbidden = response()
+    await handleWhiteboardRequest(denied as never, forbidden as never, store)
+    expect(forbidden.status).toBe(403)
+    const uploaded = response()
+    await handleWhiteboardRequest(upload() as never, uploaded as never, store)
+    expect(uploaded.status).toBe(201)
+    const id = JSON.parse(uploaded.body).value.assetId, fetched = response()
+    await handleWhiteboardRequest(request('GET', `/api/whiteboard-assets/${id}`) as never, fetched as never, store)
+    expect(fetched.status).toBe(200)
+    expect(fetched.body).toEqual(bytes)
+    const missing = response()
+    await handleWhiteboardRequest(request('GET', `/api/whiteboard-assets/png-${'0'.repeat(64)}`) as never, missing as never, store)
+    expect(missing.status).toBe(404)
+  })
+
 })

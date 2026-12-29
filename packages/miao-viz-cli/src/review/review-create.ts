@@ -8,6 +8,33 @@ import { TEMPLATE_REGISTRY, templateInfo } from '../report-template-registry'
 
 const execFileAsync = promisify(execFile)
 const patterns = ['executive-brief', 'business-review'] as const
+const templateCopy: Record<string, { name: string, description: string }> = {
+  'snapshot-overview': { name: '静态对比与排名', description: '比较关键指标和类别排名，适合没有日期字段的数据' },
+  'trend-ranking-overview': { name: '趋势与排名', description: '查看指标随时间的变化，并比较类别排名' },
+  'full-detail-report': { name: '完整经营分析', description: '汇总关键指标、趋势、排名和明细表' },
+  'composition-review': { name: '占比构成分析', description: '拆解总量在不同类别中的占比' },
+  'executive-scorecard': { name: '目标达成概览', description: '集中查看关键指标和目标完成情况' },
+  'distribution-diagnostics': { name: '数值分布诊断', description: '查看数值区间、分布形态和组间差异' },
+  'conversion-journey': { name: '转化流程分析', description: '比较流程各阶段的数量和转化' },
+  'variance-bridge': { name: '变化来源拆解', description: '查看各类别对总量变化的贡献' },
+  'cohort-comparison': { name: '分组趋势对比', description: '比较不同群体随时间的表现' },
+  'relationship-analysis': { name: '指标关联分析', description: '探索两个数值指标之间的关系' },
+  'data-poster-trend': { name: '趋势海报', description: '用单页展示指标随时间的变化' },
+  'content-poster-timeline': { name: '事件时间线', description: '按时间整理事件、阶段或产品历程' },
+  'data-poster-share': { name: '构成占比海报', description: '展示不同类别对整体的占比' },
+  'data-poster-ranking': { name: '类别排名海报', description: '按指标高低排列类别' },
+  'data-poster-comparison': { name: '并列对比海报', description: '并排比较类别或两项指标' },
+  'data-poster-flow': { name: '流程转化海报', description: '展示流程阶段和逐步转化' },
+  'data-poster-geo': { name: '地理分布海报', description: '按地区展示和比较指标' },
+  'executive-brief': { name: '高管简报', description: '快速汇报关键结果和行动重点' },
+  'business-review': { name: '经营复盘', description: '回顾业务表现、趋势和主要变化' },
+  'project-periodic': { name: '项目周期报告', description: '汇总项目进度、里程碑和状态' }
+}
+
+function viewerTemplateInfo(template: Parameters<typeof templateInfo>[0]) {
+  return { ...templateInfo(template), ...templateCopy[template.id] }
+}
+
 export type CreateKind = 'report' | 'poster' | 'deck' | 'project'
 export interface CreateRequest {
   kind: CreateKind
@@ -21,10 +48,10 @@ export interface CreateRequest {
 
 export function viewerTemplates() {
   return {
-    report: TEMPLATE_REGISTRY.filter(t => t.layoutPreset !== 'poster' && t.id !== 'project-periodic').map(templateInfo),
-    poster: TEMPLATE_REGISTRY.filter(t => t.layoutPreset === 'poster').map(templateInfo),
-    project: TEMPLATE_REGISTRY.filter(t => t.id === 'project-periodic').map(templateInfo),
-    deck: patterns.map(id => ({ id, bestFor: [id === 'business-review' ? 'Business review' : 'Executive brief'], requires: [] }))
+    report: TEMPLATE_REGISTRY.filter(t => t.layoutPreset !== 'poster' && t.id !== 'project-periodic').map(viewerTemplateInfo),
+    poster: TEMPLATE_REGISTRY.filter(t => t.layoutPreset === 'poster').map(viewerTemplateInfo),
+    project: TEMPLATE_REGISTRY.filter(t => t.id === 'project-periodic').map(viewerTemplateInfo),
+    deck: patterns.map(id => ({ id, ...templateCopy[id], bestFor: [id === 'business-review' ? 'Business review' : 'Executive brief'], requires: [] }))
   }
 }
 

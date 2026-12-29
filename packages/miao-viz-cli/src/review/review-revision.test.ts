@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createRevisionRequest, planRevision, validatePatchSet } from './review-revision'
+import { createRevisionRequest, planRevision, validatePatchSet, type RevisionRequest } from './review-revision'
 import type { ReviewRunSnapshot } from './review-events'
 
 const hash = 'a'.repeat(64)
@@ -19,6 +19,11 @@ describe('controlled review revisions', () => {
     expect(request.targets).toHaveLength(2)
     expect(request.evidenceIds).toEqual(['sales_total'])
     expect(planRevision(request)).toMatchObject({ changes: expect.any(Array), preserved: expect.any(Array), validations: expect.any(Array), risks: [] })
+  })
+
+  it('requires reviewed candidates for legacy Deck text patches', () => {
+    const request = { revisionId: 'a8e46ef1-645f-4b09-98e9-894bc57849c1', parentRunId: 'parent', kind: 'deck', sourceSpecPath: '/tmp/deck.yaml', instruction: 'Rewrite', targets: [{ id: 's', kind: 'slideTitle', path: 'slides[0].title', evidenceIds: [] }], evidenceIds: [], createdAt: new Date().toISOString() } as RevisionRequest
+    expect(() => validatePatchSet(request, { operations: [{ op: 'replace', path: 'slides[0].title', value: 'New' }] }, [])).toThrow(/reviewed Viewer candidate/)
   })
 
   it('rejects undeclared and protected patch paths, while accepting a registered theme', () => {

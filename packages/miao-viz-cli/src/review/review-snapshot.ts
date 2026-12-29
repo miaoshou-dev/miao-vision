@@ -7,8 +7,8 @@ import { normalizeProjectSnapshot } from '../project-snapshot'
 import type { ReviewRunSnapshot } from './review-events'
 
 /** Preserve the same input used by Viewer creation as a bounded, read-only UI snapshot. */
-export function writeViewerSnapshot(directory: string, input: string, project?: { config: string; start: string; end: string }): void {
-  const data = loadDataset(input, { projectDates: Boolean(project) })
+export function writeViewerSnapshot(directory: string, input: string, project?: { config: string; start: string; end: string }, sheet?: string): void {
+  const data = loadDataset(input, { projectDates: Boolean(project), ...(sheet ? { sheet } : {}) })
   if (!data.ok) throw new Error(data.message)
   let tasks: unknown[] | undefined
   if (project) {

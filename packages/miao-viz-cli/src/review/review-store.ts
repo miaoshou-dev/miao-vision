@@ -9,6 +9,7 @@ export interface StoredRevision { request: RevisionRequest, plan: RevisionPlan }
 
 export class ReviewStore {
   private readonly runs = new Map<string, ReviewRunSnapshot>()
+  private readonly pinned = new Set<string>()
   private readonly revisions = new Map<string, StoredRevision>()
   private readonly emitter = new EventEmitter()
   private readonly maxRuns: number
@@ -25,8 +26,20 @@ export class ReviewStore {
     return this.withPersistence(() => {
       const run = createRunSnapshot(input)
       this.runs.set(run.runId, run)
+      if (run.parentRunId && this.pinned.has(run.parentRunId)) this.pinned.add(run.runId)
       this.trim()
       return this.snapshot(run.runId)!
+    })
+  }
+
+  /** Atomically add a completed child only while its parent has no published child. */
+  commitChild(child: ReviewRunSnapshot, parentId: string, checkSource: () => void): void {
+    this.withPersistence(() => {
+      if (!this.runs.has(parentId) || this.runs.has(child.runId) || child.parentRunId !== parentId || !child.artifact || !['ready', 'warning'].includes(child.status) || [...this.runs.values()].some(run => run.parentRunId === parentId && run.artifact && ['ready', 'warning'].includes(run.status))) throw new Error('此版本已有新版本，请刷新后重新应用草稿。')
+      checkSource()
+      this.runs.set(child.runId, structuredClone(child))
+      if (this.pinned.has(parentId)) this.pinned.add(child.runId)
+      this.trim()
     })
   }
 
@@ -36,6 +49,16 @@ export class ReviewStore {
 
   list(): ReviewRunSnapshot[] {
     return [...this.runs.values()].map(run => this.snapshot(run.runId)!).reverse()
+  }
+
+  /** Retain a recurring period and its existing revisions beyond the recent-run limit. */
+  pin(runId: string): void {
+    this.withPersistence(() => {
+      if (!this.runs.has(runId)) throw new Error('Cannot retain a missing Viewer run.')
+      this.pinned.add(runId)
+      let changed = true
+      while (changed) { changed = false; for (const run of this.runs.values()) if (run.parentRunId && this.pinned.has(run.parentRunId) && !this.pinned.has(run.runId)) { this.pinned.add(run.runId); changed = true } }
+    })
   }
 
   history(): ReviewHistoryItem[] {
@@ -108,22 +131,25 @@ export class ReviewStore {
   }
 
   private trim(): void {
-    while (this.runs.size > this.maxRuns) {
-      const first = this.runs.keys().next().value
-      if (first) this.runs.delete(first)
+    while ([...this.runs.keys()].filter(id => !this.pinned.has(id)).length > this.maxRuns) {
+      const first = [...this.runs.keys()].find(id => !this.pinned.has(id))
+      if (!first) break
+      this.runs.delete(first)
     }
   }
 
   private restore(): void {
     if (!this.persistencePath || !existsSync(this.persistencePath)) return
     try {
-      const raw = JSON.parse(readFileSync(this.persistencePath, 'utf8')) as ReviewRunSnapshot[] | { runs?: ReviewRunSnapshot[], revisions?: StoredRevision[] }
-      if (!raw || typeof raw !== 'object' || (!Array.isArray(raw) && (!Array.isArray(raw.runs) || (raw.revisions !== undefined && !Array.isArray(raw.revisions))))) throw new Error('Invalid review history.')
+      const raw = JSON.parse(readFileSync(this.persistencePath, 'utf8')) as ReviewRunSnapshot[] | { runs?: ReviewRunSnapshot[], revisions?: StoredRevision[], pinned?: string[] }
+      if (!raw || typeof raw !== 'object' || (!Array.isArray(raw) && (!Array.isArray(raw.runs) || (raw.revisions !== undefined && !Array.isArray(raw.revisions)) || (raw.pinned !== undefined && (!Array.isArray(raw.pinned) || raw.pinned.some(id => typeof id !== 'string')))))) throw new Error('Invalid review history.')
       const stored = Array.isArray(raw) ? raw : raw.runs!
       for (const run of stored) {
         if (!run || typeof run.runId !== 'string' || !['report', 'deck', 'article'].includes(run.kind) || !Array.isArray(run.events) || run.events.some(event => !reviewEventSchema.safeParse(event).success)) throw new Error('Invalid review run.')
       }
-      for (const run of stored.slice(-this.maxRuns)) this.runs.set(run.runId, run)
+      if (!Array.isArray(raw)) for (const id of raw.pinned ?? []) this.pinned.add(id)
+      const keep = new Set(stored.slice(-this.maxRuns).map(run => run.runId))
+      for (const run of stored) if (keep.has(run.runId) || this.pinned.has(run.runId)) this.runs.set(run.runId, run)
       if (!Array.isArray(raw)) for (const revision of raw.revisions ?? []) {
         if (!revision?.request?.revisionId || revision?.plan?.revisionId !== revision.request.revisionId) throw new Error('Invalid review revision.')
         this.revisions.set(revision.request.revisionId, revision)
@@ -132,14 +158,15 @@ export class ReviewStore {
   }
 
   private withPersistence<T>(change: () => T): T {
-    const oldRuns = structuredClone(this.runs), oldRevisions = structuredClone(this.revisions)
+    const oldRuns = structuredClone(this.runs), oldRevisions = structuredClone(this.revisions), oldPinned = structuredClone(this.pinned)
     try {
       const result = change()
-      if (this.persistencePath) writeReviewData(this.persistencePath, JSON.stringify({ runs: [...this.runs.values()], revisions: [...this.revisions.values()] }))
+      if (this.persistencePath) writeReviewData(this.persistencePath, JSON.stringify({ runs: [...this.runs.values()], revisions: [...this.revisions.values()], pinned: [...this.pinned] }))
       return result
     } catch (error) {
       this.runs.clear(); for (const [id, run] of oldRuns) this.runs.set(id, run)
       this.revisions.clear(); for (const [id, revision] of oldRevisions) this.revisions.set(id, revision)
+      this.pinned.clear(); for (const id of oldPinned) this.pinned.add(id)
       throw error
     }
   }

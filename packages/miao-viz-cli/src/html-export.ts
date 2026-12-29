@@ -74,7 +74,7 @@ export function renderStaticHtml(
   if (project && spec.charts.some(chart => chart.id === 'project-schedule')) {
     const snapshot = normalizeProjectSnapshot(rows, project.config, project.period, profile.columns.map(column => column.name))
     if (isAgentError(snapshot)) throw new Error(`${snapshot.code}: ${snapshot.message}`)
-    return renderProjectReportHtml(snapshot, undefined, [], interactiveOptions.context?.evidence)
+    return renderProjectReportHtml(snapshot, undefined, [], interactiveOptions.context?.evidence, undefined, spec.title)
   }
   if (spec.layout?.preset === 'poster') {
     return renderPosterHtml(spec, profile, rows, themeOverride)

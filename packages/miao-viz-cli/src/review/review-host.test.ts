@@ -25,6 +25,15 @@ describe('Pi host delivery', () => {
       expect((await post('bind', { runId: 'run-1' })).status).toBe(400)
       await post('host', { session: 'session-a' })
       expect((await post('bind', { runId: 'run-1' })).status).toBe(200)
+      server.store.create({ runId: 'child', parentRunId: 'run-1', kind: 'report', title: 'Child' })
+      server.store.publish({ type: 'artifact.updated', runId: 'child', sequence: 0, timestamp: new Date().toISOString(), kind: 'report', primaryPath: artifact, verified: true, deliveryStatus: 'ready' })
+      expect((await (await fetch(server.url + 'api/conversation/host?runId=child')).json()).value).toMatchObject({ bound: true, online: true })
+      const childMessage = (await post('', { runId: 'child', text: 'Child request', targets: [] })).body.value.id
+      expect((await post('host', { session: 'session-a' })).body.value).toEqual([{ id: childMessage, attempt: 0 }])
+      expect((await post('take', { id: childMessage, session: 'session-b' })).body.value).toBeNull()
+      await post('take', { id: childMessage, session: 'session-a' })
+      await post('unbind', { runId: 'child' })
+      expect((await (await fetch(server.url + 'api/conversation/host?runId=child')).json()).value.bound).toBe(false)
       const sent = await post('', { runId: 'run-1', text: 'Explain', targets: [] })
       const id = sent.body.value.id
       expect((await post('host', { session: 'session-a' })).body.value).toEqual([{ id, attempt: 0 }])
@@ -50,6 +59,6 @@ describe('Pi host delivery', () => {
       await post('requeue', { id, runId: 'run-1' })
       await post('take', { id, session: 'session-a' })
       expect((await post('reply', { id, reply: 'Done' })).body.value.status).toBe('replied')
-    } finally { await server.close() }
+    } finally { await server.close().catch(() => {}) }
   })
 })

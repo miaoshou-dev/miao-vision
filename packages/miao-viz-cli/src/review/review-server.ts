@@ -1,4 +1,13 @@
+import { MIME_TYPES } from './review-mime'
+import { chartRevisionSnapshot } from './review-deck-chart'
+import { chartPreview, confirmChartRevision, proposeChartRevision, reconcileChartRevision } from './review-deck-chart-agent'
+import { confirmTextRevision, proposeTextRevision, reconcileTextRevision, textRevisionSnapshot } from './review-deck-agent'
+const deckSaveLocks = new Set<string>()
 import { saveDeckCover } from './review-deck-save'
+import { saveReportTitle, titleSourceHash } from './review-report-save'
+import { taskRevisionSnapshot } from './review-project-task'
+import { reportChartSnapshot } from './review-report-chart'
+import { confirmTaskRevision, proposeTaskRevision, reconcileTaskRevision } from './review-project-task-agent'
 import { readViewerSnapshot } from './review-snapshot'
 import { saveViewerInput } from './review-upload'
 import { ReviewStorageError } from './review-atomic'
@@ -8,14 +17,15 @@ import { claimReviewInstance } from './review-instance'
 import { ReviewHostBindings } from './review-host'
 import { ReviewConversationStore } from './review-conversation'
 import { createViewerArtifact, parseCreateRequest, viewerTemplates } from './review-create'
+import { handleRecurringRequest } from './review-recurring-api'
 import { exportRuntimeStatus, ExportRuntimeError } from '../../../../skills/miao-vision/scripts/export-runtime.mjs'
 import { saveReviewTitle } from './review-title-edit'
-import { createHash } from 'node:crypto'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { extname, resolve, relative, isAbsolute, join } from 'node:path'
 import { ReviewStore, type StoredRevision } from './review-store'
 import type { ReviewEvent } from './review-events'
+import { listViewerLibraryArtifacts, withViewerBackLink } from './review-library'
 import { artifactSpecMap, batchSummary, revisionActions, visualDiff } from './review-p2'
 import { summarizeReviewChanges } from './review-changes'
 import { reviewViewerHtml } from './review-ui'
@@ -23,23 +33,15 @@ import { createReviewExport, reviewExportSource, type ReviewExportFormat } from 
 import { listThemes } from '../themes'
 import { POSTER_THEME_REGISTRY } from '../poster/poster-theme'
 import { createRevisionRequest, patchSetSchema, planRevision, revisionPlanSchema, validatePatchSet } from './review-revision'
-
-const MIME_TYPES: Record<string, string> = {
-  '.html': 'text/html; charset=utf-8', '.htm': 'text/html; charset=utf-8',
-  '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
-  '.json': 'application/json; charset=utf-8', '.png': 'image/png',
-  '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.svg': 'image/svg+xml', '.pdf': 'application/pdf'
-}
-
+import { ReviewWhiteboardStore } from './review-whiteboard-store'
+import { handleWhiteboardRequest } from './review-whiteboard-api'
 export const DEFAULT_REVIEW_PORT = 43179
-
 export interface ReviewServer {
   readonly port: number
   readonly url: string
   readonly store: ReviewStore
   close(): Promise<void>
 }
-
 export interface StartReviewServerOptions {
   port?: number
   artifactRoot?: string
@@ -48,14 +50,13 @@ export interface StartReviewServerOptions {
   recordWorkflow?: (runId: string, args: Record<string, unknown>) => void
   initializeStorage?: (directory: string) => void
 }
-
 export async function startReviewServer(options: StartReviewServerOptions = {}): Promise<ReviewServer> {
   const artifactRoot = reviewStoragePaths(options.artifactRoot ?? process.cwd()).root
-  let store: ReviewStore, conversations: ReviewConversationStore, hosts: ReviewHostBindings
+  let store: ReviewStore, conversations: ReviewConversationStore, hosts: ReviewHostBindings, whiteboards: ReviewWhiteboardStore
   const clients = new Map<string, Set<ServerResponse>>()
   const server = createServer((request, response) => {
     if (!store) { respondJson(response, 503, { ok: false, code: 'VIEWER_STARTING', message: 'Viewer storage is not ready.' }); return }
-    void handleRequest(request, response, store, artifactRoot, clients, options.retryRun, options.applyRevision, conversations, hosts, options.recordWorkflow).catch(error => {
+    void handleRequest(request, response, store, artifactRoot, clients, options.retryRun, options.applyRevision, conversations, hosts, options.recordWorkflow, whiteboards).catch(error => {
       if (!response.headersSent) respondJson(response, 500, { ok: false, code: 'VIEWER_STORAGE_ERROR', message: error instanceof Error ? error.message : 'Viewer operation failed.' })
       else response.end()
     })
@@ -79,6 +80,7 @@ export async function startReviewServer(options: StartReviewServerOptions = {}):
     store = new ReviewStore(20, join(directory, 'runs.json'))
     conversations = new ReviewConversationStore(join(directory, 'conversations.json'))
     hosts = new ReviewHostBindings(join(directory, 'hosts.json'))
+    whiteboards = new ReviewWhiteboardStore(directory)
     options.initializeStorage?.(directory)
   } catch (error) {
     await new Promise<void>(resolveClose => server.close(() => resolveClose()))
@@ -96,17 +98,20 @@ export async function startReviewServer(options: StartReviewServerOptions = {}):
     }
   }
 }
-
-async function handleRequest(request: IncomingMessage, response: ServerResponse, store: ReviewStore, artifactRoot: string, clients: Map<string, Set<ServerResponse>>, retryRun?: (runId: string) => Promise<unknown>, applyRevision?: (revision: StoredRevision) => Promise<{ childRunId: string }>, conversations?: ReviewConversationStore, hosts?: ReviewHostBindings, recordWorkflow?: (runId: string, args: Record<string, unknown>) => void): Promise<void> {
+async function handleRequest(request: IncomingMessage, response: ServerResponse, store: ReviewStore, artifactRoot: string, clients: Map<string, Set<ServerResponse>>, retryRun?: (runId: string) => Promise<unknown>, applyRevision?: (revision: StoredRevision) => Promise<{ childRunId: string }>, conversations?: ReviewConversationStore, hosts?: ReviewHostBindings, recordWorkflow?: (runId: string, args: Record<string, unknown>) => void, whiteboards?: ReviewWhiteboardStore): Promise<void> {
   const url = new URL(request.url ?? '/', 'http://127.0.0.1')
+  const ownerOf = (id: string) => hosts!.owner(id, current => store.get(current)?.parentRunId)
+  if (await handleRecurringRequest(request, response, url, artifactRoot, store, respondJson, readJsonBody)) return
+  if (await handleWhiteboardRequest(request, response, whiteboards!, conversations)) return
+  if (url.pathname === '/api/conversation/chart-preview' && request.method === 'GET') { try { const png = chartPreview(url.searchParams.get('id') ?? '', url.searchParams.get('digest') ?? '', conversations!, artifactRoot); response.writeHead(200, { 'content-type': 'image/png', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }); response.end(png); return } catch { return respondJson(response, 404, { ok: false, code: 'PREVIEW_UNAVAILABLE', message: '候选预览不可用。' }) } }
   if (url.pathname === '/api/conversation/host' && request.method === 'GET') {
     const runId = url.searchParams.get('runId') ?? ''
-    const owner = hosts!.owner(runId)
+    const owner = ownerOf(runId)
     return respondJson(response, 200, { ok: true, value: { bound: Boolean(owner), online: Boolean(owner && hosts!.online(owner)), sessions: owner ? [] : hosts!.active(), canBind: !owner && hosts!.active().length > 0 } })
   }
   if (url.pathname === '/api/conversation' && request.method === 'GET') {
     const runId = url.searchParams.get('runId') ?? undefined
-    return respondJson(response, 200, { ok: true, value: conversations!.list(runId) })
+    return respondJson(response, 200, { ok: true, value: conversations!.list(runId).map(message => message.taskRevision ? reconcileTaskRevision(message.id, store, conversations!) ?? message : message.chartRevision ? reconcileChartRevision(message.id, store, conversations!) ?? message : reconcileTextRevision(message.id, store, conversations!) ?? message) })
   }
   if (url.pathname.startsWith('/api/conversation') && request.method === 'POST') {
     const host = request.headers.host ?? ''
@@ -116,11 +121,11 @@ async function handleRequest(request: IncomingMessage, response: ServerResponse,
       if (url.pathname === '/api/conversation/host') {
         if (typeof body?.session !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(body.session)) throw new Error('Valid session ID required.')
         hosts!.heartbeat(body.session)
-        const waiting = conversations!.list().filter(message => message.status === 'waiting' && hosts!.owner(message.runId) === body.session)
+        const waiting = conversations!.list().filter(message => message.status === 'waiting' && ownerOf(message.runId) === body.session)
         return respondJson(response, 200, { ok: true, value: waiting.map(({ id, attempt }) => ({ id, attempt: attempt ?? 0 })) })
       }
       if (url.pathname === '/api/conversation/bind') {
-        if (typeof body?.runId !== 'string' || !store.get(body.runId)?.artifact) throw new Error('An available artifact is required.')
+        if (typeof body?.runId !== 'string' || !(store.get(body.runId)?.artifact || (body.runId.startsWith('whiteboard:') && whiteboards!.get(body.runId.slice(11))))) throw new Error('An available artifact is required.')
         const active = hosts!.active()
         const session = typeof body.session === 'string' ? body.session : active.length === 1 ? active[0] : undefined
         if (!session || !active.includes(session)) throw new Error('Choose an online Pi session to bind this artifact.')
@@ -128,22 +133,32 @@ async function handleRequest(request: IncomingMessage, response: ServerResponse,
         return respondJson(response, 200, { ok: true, value: { bound: true, online: true } })
       }
       if (url.pathname === '/api/conversation/unbind') {
-        if (typeof body?.runId !== 'string' || !store.get(body.runId)?.artifact) throw new Error('An available artifact is required.')
+        if (typeof body?.runId !== 'string' || !(store.get(body.runId)?.artifact || (body.runId.startsWith('whiteboard:') && whiteboards!.get(body.runId.slice(11))))) throw new Error('An available artifact is required.')
         hosts!.unbind(body.runId)
         return respondJson(response, 200, { ok: true, value: { bound: false } })
       }
       if (url.pathname === '/api/conversation/renotify') {
-        if (typeof body?.id !== 'string' || typeof body.runId !== 'string' || !store.get(body.runId)) throw new Error('Run and message ID are required.')
+        if (typeof body?.id !== 'string' || typeof body.runId !== 'string' || !(store.get(body.runId) || (body.runId.startsWith('whiteboard:') && whiteboards!.get(body.runId.slice(11))))) throw new Error('Run and message ID are required.')
         return respondJson(response, 200, { ok: true, value: conversations!.renotify(body.id, body.runId) })
       }
       if (url.pathname === '/api/conversation/requeue') {
-        if (typeof body?.id !== 'string' || typeof body.runId !== 'string' || !store.get(body.runId)) throw new Error('Run and message ID are required.')
+        if (typeof body?.id !== 'string' || typeof body.runId !== 'string' || !(store.get(body.runId) || (body.runId.startsWith('whiteboard:') && whiteboards!.get(body.runId.slice(11))))) throw new Error('Run and message ID are required.')
         return respondJson(response, 200, { ok: true, value: conversations!.requeue(body.id, body.runId) })
       }
       if (url.pathname === '/api/conversation/take') {
         const id = typeof body?.id === 'string' ? body.id : undefined
         const session = typeof body?.session === 'string' ? body.session : undefined
-        return respondJson(response, 200, { ok: true, value: conversations!.take(id, session ? message => !hosts!.owner(message.runId) || hosts!.owner(message.runId) === session : undefined) ?? null })
+        return respondJson(response, 200, { ok: true, value: conversations!.take(id, session ? message => !ownerOf(message.runId) || ownerOf(message.runId) === session : undefined) ?? null })
+      }
+      if (url.pathname === '/api/conversation/propose-chart') return respondJson(response, 200, { ok: true, value: await proposeChartRevision(body?.id, body?.operation, body?.explanation, store, conversations!, artifactRoot) })
+      if (url.pathname === '/api/conversation/cancel-candidate') { if (typeof body?.id !== 'string' || typeof body.digest !== 'string') throw new Error('需要请求 ID 和候选校验值。'); return respondJson(response, 200, { ok: true, value: conversations!.cancelRevision(body.id, body.digest) }) }
+      if (url.pathname === '/api/conversation/propose-task') return respondJson(response, 200, { ok: true, value: proposeTaskRevision(body?.id, body?.changes, body?.explanation, store, conversations!) })
+      if (url.pathname === '/api/conversation/confirm-task') { if (typeof body?.id !== 'string' || typeof body.digest !== 'string') throw new Error('需要请求 ID 和候选校验值。'); return respondJson(response, 200, { ok: true, value: await confirmTaskRevision(body.id, body.digest, store, conversations!, artifactRoot, deckSaveLocks) }) }
+      if (url.pathname === '/api/conversation/confirm-chart') { if (typeof body?.id !== 'string' || typeof body.digest !== 'string') throw new Error('Message ID and candidate digest are required.'); return respondJson(response, 200, { ok: true, value: await confirmChartRevision(body.id, body.digest, store, conversations!, artifactRoot, deckSaveLocks) }) }
+      if (url.pathname === '/api/conversation/propose-text') return respondJson(response, 200, { ok: true, value: proposeTextRevision(body?.id, body?.value, body?.explanation, store, conversations!) })
+      if (url.pathname === '/api/conversation/confirm-text') {
+        if (typeof body?.id !== 'string' || typeof body.digest !== 'string') throw new Error('Message ID and candidate digest are required.')
+        return respondJson(response, 200, { ok: true, value: await confirmTextRevision(body.id, body.digest, store, conversations!, artifactRoot, deckSaveLocks) })
       }
       if (url.pathname === '/api/conversation/fail') {
         if (typeof body?.id !== 'string' || typeof body.error !== 'string' || !body.error.trim() || body.error.length > 2000) throw new Error('Message ID and failure reason are required.')
@@ -158,14 +173,18 @@ async function handleRequest(request: IncomingMessage, response: ServerResponse,
       if (!run?.artifact) throw new Error('Select an available artifact first.')
       const requested = Array.isArray(body.targets) ? body.targets : []
       if (requested.length > 40) throw new Error('Too many selected targets.')
-      const map = artifactSpecMap(run) as { items: Array<{ id: string; kind: string; path: string; title?: string }> }
-      const targets = requested.map(target => {
+      const map = artifactSpecMap(run) as { items: Array<{ id: string; kind: string; path: string; title?: string; slideIndex?: number; directEdit?: boolean }> }
+      const taskRevision = body.taskId !== undefined ? (typeof body.taskId === 'string' && body.taskId.length <= 300 && !requested.length ? taskRevisionSnapshot(run, body.taskId) : (() => { throw new Error('请选择一个项目任务。') })()) : undefined
+      const targets = taskRevision ? [{ id: taskRevision.taskId, kind: 'projectTask', path: 'tasks/' + encodeURIComponent(taskRevision.taskId), title: taskRevision.original.title }] : requested.map(target => {
         const found = map.items.find(item => item.id === target?.id && item.kind === target?.kind && item.path === target?.path)
         if (!found) throw new Error('Selected target is no longer available.')
         return { id: found.id, kind: found.kind, path: found.path, ...(found.title ? { title: found.title } : {}) }
       })
       if (body.requestId !== undefined && (typeof body.requestId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(body.requestId))) throw new Error('Invalid request ID.')
-      return respondJson(response, 201, { ok: true, value: conversations!.send(run.runId, body.text.trim(), targets, body.requestId as string | undefined) })
+      const textRevision = body.textRevision === true ? (targets.length === 1 ? textRevisionSnapshot(run, targets[0]) : (() => { throw new Error('请选择一个可直接保存的文字对象。') })()) : undefined
+      const chartRevision = body.chartRevision === true ? (targets.length === 1 ? run.kind === 'report' ? reportChartSnapshot(run, targets[0]) : chartRevisionSnapshot(run, targets[0], artifactRoot) : (() => { throw new Error('请选择一张图表。') })()) : undefined
+      if (Number(Boolean(textRevision)) + Number(Boolean(chartRevision)) + Number(Boolean(taskRevision)) > 1) throw new Error('只能选择一种修订类型。')
+      return respondJson(response, 201, { ok: true, value: conversations!.send(run.runId, body.text.trim(), targets, body.requestId as string | undefined, textRevision, chartRevision, undefined, taskRevision) })
     } catch (error) { if (error instanceof ReviewStorageError) throw error; return respondJson(response, 400, { ok: false, code: 'CONVERSATION_FAILED', message: error instanceof Error ? error.message : 'Conversation request failed.' }) }
   }
   if (request.method === 'POST' && url.pathname === '/api/workflows') {
@@ -212,18 +231,19 @@ async function handleRequest(request: IncomingMessage, response: ServerResponse,
     if (!/^127\.0\.0\.1:\d+$/.test(host) || request.headers.origin !== `http://${host}` || !request.headers['content-type']?.startsWith('application/json')) return respondJson(response, 403, { ok: false, code: 'ORIGIN_FORBIDDEN', message: 'Save must originate from this local Viewer.' })
     const run = store.get(decodeURIComponent(coverSave[1]))
     if (!run?.artifact) return respondJson(response, 404, { ok: false, code: 'RUN_NOT_FOUND', message: 'Artifact not found.' })
+    const newer = store.list().find(item => item.parentRunId === run.runId && item.artifact && ['ready', 'warning'].includes(item.status))
+    if (deckSaveLocks.has(run.runId) || newer) return respondJson(response, 409, { ok: false, code: 'DECK_SAVE_CONFLICT', message: '此版本已有新版本或正在保存，请比较后重新应用草稿。', value: { baseRunId: run.runId, currentRunId: newer?.runId } })
+    deckSaveLocks.add(run.runId)
     try {
-      const result = await saveDeckCover(run, artifactRoot, `http://${host}/`, await readJsonBody(request))
+      const result = await saveDeckCover(run, artifactRoot, store, await readJsonBody(request))
       const child = store.get(result.runId)
       if (!child?.artifact || !['ready', 'warning'].includes(child.status)) throw new Error('新版本未能完成发布，请重试。')
       return respondJson(response, 201, { ok: true, value: result })
-    } catch (error) { return respondJson(response, 400, { ok: false, code: 'DECK_SAVE_FAILED', message: error instanceof Error ? error.message : '保存失败。' }) }
+    } catch (error) { const message = error instanceof Error ? error.message : '保存失败。'; const conflict = /源 Spec.*变化|已有新版本/.test(message); const newer = store.list().find(item => item.parentRunId === run.runId && item.artifact && ['ready', 'warning'].includes(item.status)); return respondJson(response, conflict ? 409 : 400, { ok: false, code: conflict ? 'DECK_SAVE_CONFLICT' : 'DECK_SAVE_FAILED', message, ...(conflict ? { value: { baseRunId: run.runId, currentRunId: newer?.runId } } : {}) }) } finally { deckSaveLocks.delete(run.runId) }
   }
   const titleMatch = /^\/api\/runs\/([^/]+)\/title$/.exec(url.pathname)
   if (request.method === 'GET' && titleMatch) {
-    const path = store.get(decodeURIComponent(titleMatch[1]))?.artifact?.composition?.sourceSpecPath
-    if (!path || !existsSync(path)) return respondJson(response, 404, { ok: false, code: 'SPEC_NOT_FOUND', message: 'Source Spec not found.' })
-    return respondJson(response, 200, { ok: true, value: { specHash: createHash('sha256').update(readFileSync(path)).digest('hex') } })
+    try { return respondJson(response, 200, { ok: true, value: { specHash: titleSourceHash(store.get(decodeURIComponent(titleMatch[1]))) } }) } catch (error) { return respondJson(response, 409, { ok: false, code: 'SOURCE_UNAVAILABLE', message: error instanceof Error ? error.message : '无法核对来源。' }) }
   }
   if (request.method === 'POST' && titleMatch) {
     if (request.headers.origin && request.headers.origin !== `http://${request.headers.host}`) return respondJson(response, 403, { ok: false, code: 'ORIGIN_FORBIDDEN', message: 'Title edits must originate from this Viewer.' })
@@ -231,6 +251,10 @@ async function handleRequest(request: IncomingMessage, response: ServerResponse,
     if (!run) return respondJson(response, 404, { ok: false, code: 'RUN_NOT_FOUND', message: 'Review run not found.' })
     const body = await readJsonBody(request)
     try {
+      if (run.kind === 'report' && run.artifact?.composition?.title && !run.artifact.composition.poster?.length) {
+        if (request.headers.origin !== `http://${request.headers.host}` || !request.headers['content-type']?.startsWith('application/json')) throw new Error('保存必须来自本地 Viewer。')
+        return respondJson(response, 201, { ok: true, value: await saveReportTitle(run, store, artifactRoot, body, deckSaveLocks) })
+      }
       saveReviewTitle(run, body?.title, body?.expectedTitle, body?.expectedSpecHash)
       store.publish({ ...run.artifact!, sequence: (run.events.at(-1)?.sequence ?? -1) + 1, timestamp: new Date().toISOString() })
       return respondJson(response, 200, { ok: true, value: store.get(run.runId) })
@@ -307,6 +331,7 @@ async function handleRequest(request: IncomingMessage, response: ServerResponse,
   if (request.method !== 'GET') return respondJson(response, 405, { ok: false, code: 'METHOD_NOT_ALLOWED', message: 'Review server only accepts run/event writes and read requests.' })
   if (url.pathname === '/api/health') return respondJson(response, 200, { ok: true })
   if (url.pathname === '/api/runs') return respondJson(response, 200, { ok: true, value: store.list() })
+  if (url.pathname === '/api/library/artifacts') return respondJson(response, 200, { ok: true, value: listViewerLibraryArtifacts(artifactRoot) })
   if (url.pathname === '/api/runs/history') return respondJson(response, 200, { ok: true, value: store.history() })
   const exportMatch = /^\/api\/runs\/([^/]+)\/export(?:\/(pdf|png|pptx))?$/.exec(url.pathname)
   if (exportMatch) {
@@ -406,13 +431,12 @@ async function handleRequest(request: IncomingMessage, response: ServerResponse,
   }
   const streamMatch = /^\/api\/runs\/([^/]+)\/events$/.exec(url.pathname)
   if (streamMatch) return streamEvents(response, decodeURIComponent(streamMatch[1]), store, clients)
-  if (url.pathname === '/' || url.pathname === '/index.html') return respondHtml(response, reviewViewerHtml())
+  if (url.pathname === '/' || url.pathname === '/index.html' || /^\/(?:recurring\/[0-9a-f-]+(?:\/(?:compare|edit))?|runs\/[^/]+\/(?:edit|review|compare))$/.test(url.pathname)) return respondHtml(response, reviewViewerHtml())
   const namedArtifact = /^\/artifacts\/([^/]+)\/(primary|preview)$/.exec(url.pathname)
-  if (namedArtifact) return serveNamedArtifact(response, decodeURIComponent(namedArtifact[1]), namedArtifact[2] as 'primary' | 'preview', store)
-  if (url.pathname.startsWith('/artifacts/')) return serveArtifact(response, url.pathname.slice('/artifacts/'.length), artifactRoot)
+  if (namedArtifact) return serveNamedArtifact(request, response, decodeURIComponent(namedArtifact[1]), namedArtifact[2] as 'primary' | 'preview', store, url.searchParams.get('returnTo') ?? undefined)
+  if (url.pathname.startsWith('/artifacts/')) return serveArtifact(request, response, url.pathname.slice('/artifacts/'.length), artifactRoot, url.searchParams.get('returnTo') ?? undefined)
   return respondJson(response, 404, { ok: false, code: 'NOT_FOUND', message: 'Review server route not found.' })
 }
-
 function streamEvents(response: ServerResponse, runId: string, store: ReviewStore, clients: Map<string, Set<ServerResponse>>): void {
   const run = store.get(runId)
   if (!run) return respondJson(response, 404, { ok: false, code: 'RUN_NOT_FOUND', message: 'Review run not found.' })
@@ -427,44 +451,40 @@ function streamEvents(response: ServerResponse, runId: string, store: ReviewStor
   })
   response.on('close', () => { unsubscribe(); listeners.delete(response); if (!listeners.size) clients.delete(runId) })
 }
-
-function serveArtifact(response: ServerResponse, encodedPath: string, artifactRoot: string): void {
+function serveArtifact(request: IncomingMessage, response: ServerResponse, encodedPath: string, artifactRoot: string, returnTo?: string): void {
   const requested = decodeURIComponent(encodedPath)
   const absolute = resolve(artifactRoot, requested)
   const rel = relative(artifactRoot, absolute)
   if (rel.startsWith('..') || isAbsolute(rel)) return respondJson(response, 403, { ok: false, code: 'ARTIFACT_PATH_FORBIDDEN', message: 'Artifact is outside the review root.' })
   if (!existsSync(absolute) || !statSync(absolute).isFile()) return respondJson(response, 404, { ok: false, code: 'ARTIFACT_NOT_FOUND', message: 'Artifact not found.' })
   response.writeHead(200, { 'Content-Type': MIME_TYPES[extname(absolute).toLowerCase()] ?? 'application/octet-stream', 'X-Content-Type-Options': 'nosniff' })
-  response.end(readFileSync(absolute))
+  const content = readFileSync(absolute)
+  response.end(/\.html?$/i.test(absolute) ? withViewerBackLink(content.toString('utf8'), request.headers['sec-fetch-dest'] !== 'iframe', returnTo) : content)
 }
-
-function serveNamedArtifact(response: ServerResponse, runId: string, kind: 'primary' | 'preview', store: ReviewStore): void {
+function serveNamedArtifact(request: IncomingMessage, response: ServerResponse, runId: string, kind: 'primary' | 'preview', store: ReviewStore, returnTo?: string): void {
   const artifact = store.get(runId)?.artifact
   const file = kind === 'primary' ? artifact?.primaryPath : artifact?.previewPath
   if (!file) return respondJson(response, 404, { ok: false, code: 'ARTIFACT_NOT_FOUND', message: 'Artifact not found.' })
   const absolute = resolve(file)
   if (!existsSync(absolute) || !statSync(absolute).isFile()) return respondJson(response, 404, { ok: false, code: 'ARTIFACT_NOT_FOUND', message: 'Artifact not found.' })
   response.writeHead(200, { 'Content-Type': MIME_TYPES[extname(absolute).toLowerCase()] ?? 'application/octet-stream', 'X-Content-Type-Options': 'nosniff' })
-  response.end(readFileSync(absolute))
+  const content = readFileSync(absolute)
+  response.end(/\.html?$/i.test(absolute) ? withViewerBackLink(content.toString('utf8'), request.headers['sec-fetch-dest'] !== 'iframe', returnTo) : content)
 }
-
 function listen(server: Server, port: number): Promise<void> {
   return new Promise((resolveListen, reject) => {
     server.once('error', reject)
     server.listen(port, '127.0.0.1', () => { server.removeListener('error', reject); resolveListen() })
   })
 }
-
 function respondJson(response: ServerResponse, status: number, value: unknown): void {
   response.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' })
   response.end(JSON.stringify(value))
 }
-
 function respondHtml(response: ServerResponse, html: string): void {
   response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' })
   response.end(html)
 }
-
 function readJsonBody(request: IncomingMessage): Promise<Record<string, unknown> | null> {
   return new Promise(resolveBody => {
     let body = ''

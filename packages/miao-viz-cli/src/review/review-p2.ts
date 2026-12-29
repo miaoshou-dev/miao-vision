@@ -1,3 +1,5 @@
+import { deckTextTargets } from './review-deck-text'
+import type { DeckSpec } from '../deck-types'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { readSpec } from '../cli-utils'
@@ -10,6 +12,7 @@ export function artifactSpecMap(run: ReviewRunSnapshot): unknown {
   if (run.kind === 'deck' && composition?.sourceSpecPath) {
     try { deckSpec = readSpec(composition.sourceSpecPath) as typeof deckSpec } catch { /* Older or unavailable Specs remain reviewable. */ }
   }
+  const directTargets = deckSpec ? deckTextTargets(deckSpec as DeckSpec) : []
   return {
     runId: run.runId,
     sourceSpecPath: composition?.sourceSpecPath,
@@ -18,12 +21,13 @@ export function artifactSpecMap(run: ReviewRunSnapshot): unknown {
       ...(composition?.title ? [{ kind: 'title', ...composition.title }] : []),
       ...(composition?.slides ?? []).flatMap(item => [
         { kind: 'slide', ...item },
-        ...(item.title ? [{ kind: 'slideTitle', id: `${item.id}-title`, path: `${item.path}.title`, title: item.title, slideIndex: item.slideIndex }] : []),
+        ...(item.title ? [{ kind: 'slideTitle', id: `${item.id}-title`, path: `${item.path}.title`, title: item.title, slideIndex: item.slideIndex, directEdit: directTargets.some(target => target.path === `${item.path}.title`) }] : []),
         ...(deckSpec?.slides?.[item.slideIndex]?.layout === 'cover' ? [
-          { kind: 'slideSubtitle', id: `${item.id}-subtitle`, path: `${item.path}.claim`, title: item.claim ?? deckSpec.description ?? '', slideIndex: item.slideIndex },
-          { kind: 'slideByline', id: `${item.id}-byline`, path: `${item.path}.eyebrow`, title: deckSpec.slides[item.slideIndex].eyebrow ?? '', slideIndex: item.slideIndex }
+          { kind: 'slideSubtitle', id: `${item.id}-subtitle`, path: `${item.path}.claim`, title: item.claim ?? deckSpec.description ?? '', slideIndex: item.slideIndex, directEdit: directTargets.some(target => target.path === `${item.path}.claim`) },
+          { kind: 'slideByline', id: `${item.id}-byline`, path: `${item.path}.eyebrow`, title: deckSpec.slides[item.slideIndex].eyebrow ?? '', slideIndex: item.slideIndex, directEdit: directTargets.some(target => target.path === `${item.path}.eyebrow`) }
         ] : []),
         ...(item.claim && deckSpec?.slides?.[item.slideIndex]?.layout !== 'cover' ? [{ kind: 'slideClaim', id: `${item.id}-claim`, path: `${item.path}.claim`, title: item.claim, slideIndex: item.slideIndex }] : []),
+        ...directTargets.filter(target => target.slideIndex === item.slideIndex && ['slideBullet', 'slideAnnotation'].includes(target.kind)),
         ...(item.charts ?? []).map(chart => ({ kind: 'chart', ...chart, slideIndex: item.slideIndex }))
       ]),
       ...(composition?.charts ?? []).map(item => ({ kind: item.type === 'bigvalue' ? 'kpi' : item.type === 'table' ? 'table' : 'chart', ...item })),

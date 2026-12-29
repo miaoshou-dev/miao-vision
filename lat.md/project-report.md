@@ -10,7 +10,7 @@ The path is `data analyze --project-config` → `spec block instantiate project-
 
 ## Rendering
 
-[[packages/miao-viz-cli/src/project-report-html.ts#renderProjectReportHtml]] renders the self-contained HTML report.
+[[packages/miao-viz-cli/src/project-report-html.ts#renderProjectReportHtml]] renders the self-contained HTML report. When rendered from a ReportSpec, its title supplies the visible heading and document title; other project report workflows retain the project name by default.
 
 Sections include a task-count completion ratio, status distribution, Gantt, milestones, cross-period changes, problems and actions, and an agile kanban board grouping tasks into todo / in_progress / blocked / done columns.
 

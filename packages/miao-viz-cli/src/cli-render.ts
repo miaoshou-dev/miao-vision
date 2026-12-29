@@ -1,5 +1,5 @@
 import { addProjectEvidence } from './project-analysis'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { readFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { agentError, isAgentError } from './errors'
@@ -74,7 +74,18 @@ async function runWithReview(args: CliArgs, kind: 'report' | 'deck' | 'article',
     ...(stringFlag(args, 'theme') ? { theme: stringFlag(args, 'theme') } : {}), charts: [], insights: [], evidence: []
   }
   const sourceSpecPath = stringFlag(args, 'spec')
-  if (composition && sourceSpecPath) composition.sourceSpecPath = sourceSpecPath
+  if (composition && sourceSpecPath) composition.sourceSpecPath = resolve(sourceSpecPath)
+  if ((kind === 'deck' || kind === 'report') && composition) {
+    if (sourceSpecPath) { try { composition.sourceSpecHash = fileHash(sourceSpecPath) } catch { /* Missing sources remain reviewable. */ } }
+    const input = stringFlag(args, 'input'), context = stringFlag(args, 'context')
+    const sheet = stringFlag(args, 'sheet'), limit = numberFlag(args, 'limit'), theme = stringFlag(args, 'theme')
+    composition.sourceOptions = { ...(sheet ? { sheet } : {}), ...(limit !== undefined ? { limit } : {}), ...(theme ? { theme } : {}) }
+    if (input) { composition.sourceInputPath = resolve(input); try { composition.sourceInputHash = fileHash(input) } catch { /* Missing sources remain reviewable. */ } }
+    if (context) { composition.sourceContextPath = resolve(context); try { composition.sourceContextHash = fileHash(context) } catch { /* Missing sources remain reviewable. */ } }
+    const config = stringFlag(args, 'project-config'), start = stringFlag(args, 'period-start'), end = stringFlag(args, 'period-end')
+    if (kind === 'report' && config) { composition.sourceProjectConfigPath = resolve(config); try { composition.sourceProjectConfigHash = fileHash(config) } catch { /* Missing sources remain reviewable. */ } }
+    if (kind === 'report' && start && end) composition.sourceProjectPeriod = { start, end }
+  }
   if (kind === 'deck' && composition && !composition.title) {
     const specPath = stringFlag(args, 'spec')
     if (specPath) {

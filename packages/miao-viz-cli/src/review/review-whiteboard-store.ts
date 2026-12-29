@@ -1,13 +1,15 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { WhiteboardComments } from './review-whiteboard-comments'
+import { WhiteboardAssets } from './review-whiteboard-assets'
 import { writeReviewData } from './review-atomic'
-import { createWhiteboardDocument, migrateProjectWhiteboardDraft, migrateWhiteboardDocument, whiteboardDocumentSchema, whiteboardRevision, type WhiteboardDocument, type WhiteboardTemplate } from './review-whiteboard-model'
+import { MAX_WHITEBOARD_BYTES, createWhiteboardDocument, migrateProjectWhiteboardDraft, migrateWhiteboardDocument, whiteboardDocumentSchema, whiteboardRevision, type WhiteboardDocument, type WhiteboardTemplate } from './review-whiteboard-model'
 
 interface BoardVersion { id: string; createdAt: string; note: string; revision: string; document: WhiteboardDocument }
 interface BoardRecord { document: WhiteboardDocument; revision: string; versions: BoardVersion[] }
 type BoardIndex = Record<string, BoardRecord>
-const MAX_BOARD_BYTES = 512 * 1024
+const MAX_HISTORY_BYTES = 64 * 1024 * 1024
 const MAX_BOARDS = 500
 
 export class WhiteboardConflictError extends Error {
@@ -16,7 +18,11 @@ export class WhiteboardConflictError extends Error {
 
 export class ReviewWhiteboardStore {
   private boards: BoardIndex
+  readonly assets: WhiteboardAssets
+  private commentStore?: WhiteboardComments
+  get comments() { return this.commentStore ??= new WhiteboardComments(join(this.directory, 'whiteboard-comments.json')) }
   constructor(private readonly directory: string) {
+    this.assets = new WhiteboardAssets(join(directory, 'whiteboard-assets'))
     const path = this.path()
     if (!existsSync(path)) this.boards = {}
     else {
@@ -40,10 +46,10 @@ export class ReviewWhiteboardStore {
   importProjectDraft(runId: string, input: unknown) { return this.importDocument(migrateProjectWhiteboardDraft(runId, input)) }
   importDocument(input: unknown) {
     if (Object.keys(this.boards).length >= MAX_BOARDS) throw new Error('Whiteboard library is full.')
-    const source = migrateWhiteboardDocument(input), now = new Date().toISOString()
+    const source = this.assets.externalize(migrateWhiteboardDocument(input)), now = new Date().toISOString()
     const document = whiteboardDocumentSchema.parse({ ...source, id: randomUUID(), createdAt: now, updatedAt: now })
     const revision = whiteboardRevision(document)
-    if (Buffer.byteLength(JSON.stringify(document)) > MAX_BOARD_BYTES) throw new Error('Whiteboard exceeds the 512 KiB document limit.')
+    if (Buffer.byteLength(JSON.stringify(document)) > MAX_WHITEBOARD_BYTES) throw new Error('Whiteboard exceeds the 32 MiB document limit.')
     const record: BoardRecord = { document, revision, versions: [{ id: revision.slice(0, 16), createdAt: now, note: '导入', revision, document }] }
     this.commit({ ...this.boards, [document.id]: record })
     return record
@@ -52,13 +58,15 @@ export class ReviewWhiteboardStore {
     const current = this.boards[id]
     if (!current) throw new Error('Whiteboard not found.')
     if (current.revision !== expectedRevision) throw new WhiteboardConflictError(current.revision)
-    const document = whiteboardDocumentSchema.parse(input)
+    const document = this.assets.externalize(whiteboardDocumentSchema.parse(input))
     if (document.id !== id) throw new Error('Whiteboard ID cannot change during save.')
     const raw = JSON.stringify(document)
-    if (Buffer.byteLength(raw) > MAX_BOARD_BYTES) throw new Error('Whiteboard exceeds the 512 KiB document limit.')
+    if (Buffer.byteLength(raw) > MAX_WHITEBOARD_BYTES) throw new Error('Whiteboard exceeds the 32 MiB document limit.')
     const updated = whiteboardDocumentSchema.parse({ ...document, updatedAt: new Date().toISOString() })
     const revision = whiteboardRevision(updated)
     const versions = [...current.versions, { id: revision.slice(0, 16), createdAt: updated.updatedAt, note: note.slice(0, 200), revision, document: updated }].slice(-30)
+    let historyBytes = versions.reduce((sum, version) => sum + Buffer.byteLength(JSON.stringify(version.document)), 0)
+    while (versions.length > 1 && historyBytes > MAX_HISTORY_BYTES) historyBytes -= Buffer.byteLength(JSON.stringify(versions.shift()!.document))
     const record = { document: updated, revision, versions }
     this.commit({ ...this.boards, [id]: record })
     return record

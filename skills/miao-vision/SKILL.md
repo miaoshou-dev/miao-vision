@@ -8,6 +8,8 @@ description: >
   data-story image/video that explains a verified conclusion. It can also use
   the optional local Review Viewer to monitor a generation run, inspect its
   evidence and artifact preview, compare versions, or export a selected version.
+  It can create, inspect, edit, and restore local Review Viewer Whiteboards when
+  the Whiteboard MCP tools are connected.
   Also validate a user-supplied Miao Vision report or deck spec. Do not trigger from
   isolated keywords such as chart, report, dashboard, slides, infographic, or PDF.
 ---
@@ -58,6 +60,7 @@ Read only the reference needed for the selected workflow:
 | Explicit explanatory image based on a verified conclusion | [media-image.md](references/media-image.md) |
 | Explicit data-story video | [media-video.md](references/media-video.md) |
 | Monitor a run, compare versions, request a scoped revision, or export a selected Viewer version | [review-viewer.md](references/review-viewer.md) |
+| Create, inspect, edit, or restore a local Whiteboard | [whiteboard.md](references/whiteboard.md) |
 
 For media, read [media-setup.md](references/media-setup.md) only if setup fails.
 Do not use this skill for text-only work, general raster generation, editable native `.pptx`,
