@@ -1,5 +1,3 @@
 {
-  "packages": [
-    "../dist/pi-package"
-  ]
+  "packages": []
 }

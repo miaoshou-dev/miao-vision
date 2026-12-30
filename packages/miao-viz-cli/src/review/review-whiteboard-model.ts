@@ -3,7 +3,7 @@ import { z } from 'zod'
 
 export const MAX_WHITEBOARD_BYTES = 32 * 1024 * 1024
 export const MAX_WHITEBOARD_IMAGE_BYTES = 10 * 1024 * 1024
-export const whiteboardTemplates = ['blank', 'quadrant', 'timeline', 'mindmap', 'user-story', 'service-blueprint'] as const
+export const whiteboardTemplates = ['blank', 'quadrant', 'timeline', 'mindmap', 'user-story', 'service-blueprint', 'swot', 'flowchart'] as const
 export type WhiteboardTemplate = typeof whiteboardTemplates[number]
 
 const safeId = z.string().min(1).max(128).regex(/^[\w-]+$/)
@@ -14,11 +14,12 @@ const node = z.object({
   x: z.number().finite().min(-1_000_000).max(1_000_000), y: z.number().finite().min(-1_000_000).max(1_000_000), rotation: z.number().finite().min(-360).max(360).default(0),
   width: z.number().finite().min(8).max(100_000), height: z.number().finite().min(8).max(100_000),
   z: z.number().int().min(-100_000).max(100_000), locked: z.boolean(), text: z.string().max(20_000),
-  parentId: safeId.optional(), author: z.string().max(80).default('You'), style: z.object({ fill: z.string().max(64), stroke: z.string().max(64), color: z.string().max(64), fontSize: z.number().int().min(12).max(96).default(16), bold: z.boolean().default(false), italic: z.boolean().default(false), underline: z.boolean().default(false), align: z.enum(['left', 'center', 'right']).default('left') }).strict(),
+  parentId: safeId.optional(), author: z.string().max(80).default('You'), style: z.object({ fill: z.string().max(64), stroke: z.string().max(64), strokeWidth: z.number().finite().min(0).max(20).default(1), color: z.string().max(64), fontSize: z.number().int().min(12).max(96).default(16), fontFamily: z.enum(['sans-serif', 'serif', 'monospace']).default('sans-serif'), bold: z.boolean().default(false), italic: z.boolean().default(false), underline: z.boolean().default(false), align: z.enum(['left', 'center', 'right']).default('left') }).strict(),
   payload: z.discriminatedUnion('kind', [
     z.object({ kind: z.literal('plain') }).strict(),
     z.object({ kind: z.literal('date'), date: z.string().max(32) }).strict(),
     z.object({ kind: z.literal('quadrant'), quadrant: z.enum(['urgent-important', 'important', 'urgent', 'later']) }).strict(),
+    z.object({ kind: z.literal('swot'), part: z.enum(['strengths', 'weaknesses', 'opportunities', 'threats']) }).strict(),
     z.object({ kind: z.literal('mindmap'), relation: z.enum(['root', 'child']) }).strict(),
     z.object({ kind: z.literal('user-story'), field: z.enum(['role', 'want', 'benefit']) }).strict(),
     z.object({ kind: z.literal('shape'), shape: z.enum(['rect', 'round', 'ellipse', 'diamond', 'pill']) }).strict(),
@@ -26,7 +27,7 @@ const node = z.object({
     z.object({ kind: z.literal('image'), dataUrl: z.string().max(Math.ceil(MAX_WHITEBOARD_IMAGE_BYTES / 3) * 4 + 32).regex(/^data:image\/(png|jpeg|gif|webp);base64,/).optional(), assetId: z.string().regex(/^(png|jpeg|gif|webp)-[a-f0-9]{64}$/).optional(), alt: z.string().max(500) }).strict()
   ])
 }).strict()
-const connection = z.object({ id: safeId, pageId: safeId.default('page-1'), from: safeId.optional(), to: safeId.optional(), start: point.optional(), end: point.optional(), fromSide: z.enum(['top', 'right', 'bottom', 'left']), toSide: z.enum(['top', 'right', 'bottom', 'left']), route: z.enum(['straight', 'elbow', 'curved']), jog: z.number().finite().min(-100_000).max(100_000).optional(), bends: z.object({ first: z.enum(['h', 'v']), at: z.array(z.number().finite().min(-1_000_000).max(1_000_000)).max(64) }).strict().optional(), curve: z.number().finite().min(-0.75).max(0.75).optional(), fromHead: z.enum(['none', 'arrow', 'circle']).optional(), toHead: z.enum(['none', 'arrow', 'circle']).optional(), label: z.string().max(500), locked: z.boolean() }).strict()
+const connection = z.object({ id: safeId, pageId: safeId.default('page-1'), from: safeId.optional(), to: safeId.optional(), start: point.optional(), end: point.optional(), fromSide: z.enum(['top', 'right', 'bottom', 'left']), toSide: z.enum(['top', 'right', 'bottom', 'left']), route: z.enum(['straight', 'elbow', 'curved']), color: z.string().max(64).default('#c8c8ce'), width: z.number().finite().min(0.5).max(20).default(3), jog: z.number().finite().min(-100_000).max(100_000).optional(), bends: z.object({ first: z.enum(['h', 'v']), at: z.array(z.number().finite().min(-1_000_000).max(1_000_000)).max(64) }).strict().optional(), curve: z.number().finite().min(-0.75).max(0.75).optional(), fromHead: z.enum(['none', 'arrow', 'circle']).optional(), toHead: z.enum(['none', 'arrow', 'circle']).optional(), label: z.string().max(500), locked: z.boolean() }).strict()
 const view = z.object({ x: z.number().finite().min(-1_000_000).max(1_000_000), y: z.number().finite().min(-1_000_000).max(1_000_000), zoom: z.number().finite().min(0.1).max(4) }).strict()
 const page = z.object({ id: safeId, name: z.string().trim().min(1).max(100), createdAt: z.string().datetime(), view }).strict()
 const timer = z.object({ durationSeconds: z.number().int().min(1).max(21_600), endsAt: z.string().datetime().nullable() }).strict()
@@ -106,6 +107,39 @@ export function createWhiteboardDocument(title: string, template: WhiteboardTemp
     Object.assign(doc.nodes.find(item => item.id === xLabel)!, { width: 280, height: 40, style: { fill: 'transparent', stroke: 'transparent', color: '#d2c5ee', fontSize: 15, bold: true, align: 'center' } })
     const yLabel = add('text', -360, -325, 'Y  重要程度  低 ↓ 高')
     Object.assign(doc.nodes.find(item => item.id === yLabel)!, { width: 320, height: 40, style: { fill: 'transparent', stroke: 'transparent', color: '#d2c5ee', fontSize: 15, bold: true, align: 'left' } })
+  } else if (template === 'swot') {
+    const panels = [
+      { title: '优势 Strengths', part: 'strengths', x: -360, y: -230, fill: '#24372f', stroke: '#72ad83' },
+      { title: '劣势 Weaknesses', part: 'weaknesses', x: 40, y: -230, fill: '#3b2a31', stroke: '#bd788e' },
+      { title: '机会 Opportunities', part: 'opportunities', x: -360, y: 40, fill: '#263344', stroke: '#7a9fc8' },
+      { title: '威胁 Threats', part: 'threats', x: 40, y: 40, fill: '#383426', stroke: '#c0a76a' }
+    ] as const
+    panels.forEach(({ title, part, x, y, fill, stroke }) => {
+      const id = add('container', x, y, title, { kind: 'swot', part })
+      Object.assign(doc.nodes.find(item => item.id === id)!, { width: 340, height: 220, style: { ...doc.nodes.find(item => item.id === id)!.style, fill, stroke, color: '#f5f1fb', fontSize: 18, bold: true } })
+      doc.structures.push({ id, type: 'quadrant', title, nodeIds: [] })
+    })
+    const heading = add('text', -160, -300, 'SWOT 分析')
+    Object.assign(doc.nodes.find(item => item.id === heading)!, { width: 320, height: 44, style: { ...doc.nodes.find(item => item.id === heading)!.style, fill: 'transparent', stroke: 'transparent', color: '#d2c5ee', fontSize: 24, bold: true, align: 'center' } })
+  } else if (template === 'flowchart') {
+    const createShape = (shape: 'pill' | 'rect' | 'diamond', x: number, y: number, width: number, height: number, text: string, fill: string) => {
+      const id = add('shape', x, y, text, { kind: 'shape', shape })
+      Object.assign(doc.nodes.find(item => item.id === id)!, { width, height, style: { ...doc.nodes.find(item => item.id === id)!.style, fill, stroke: '#8c83a8', color: '#f5f1fb', fontSize: 17, bold: true, align: 'center' } })
+      return id
+    }
+    const start = createShape('pill', -100, -390, 200, 60, '开始', '#2a4337')
+    const collect = createShape('rect', -120, -260, 240, 80, '收集需求', '#292536')
+    const decision = createShape('diamond', -130, -100, 260, 120, '满足条件？', '#3a3049')
+    const approve = createShape('rect', 240, 70, 240, 80, '执行方案', '#263947')
+    const revise = createShape('rect', -480, 70, 240, 80, '调整方案', '#45352b')
+    const end = createShape('pill', -100, 280, 200, 60, '结束', '#2a4337')
+    const connect = (from: string, to: string, fromSide: WhiteboardDocument['connections'][number]['fromSide'], toSide: WhiteboardDocument['connections'][number]['toSide'], label = '') => doc.connections.push({ id: randomUUID(), pageId, from, to, fromSide, toSide, route: 'elbow', label, locked: false })
+    connect(start, collect, 'bottom', 'top')
+    connect(collect, decision, 'bottom', 'top')
+    connect(decision, approve, 'right', 'left', '是')
+    connect(decision, revise, 'left', 'right', '否')
+    connect(approve, end, 'bottom', 'right')
+    connect(revise, end, 'bottom', 'left')
   } else if (template === 'timeline') {
     const lane = add('lane', -520, -240, '项目时间线', { kind: 'plain' })
     Object.assign(doc.nodes.find(item => item.id === lane)!, { width: 1040, height: 480, style: { ...doc.nodes.at(-1)!.style, fill: '#201d28', stroke: '#5d526e', color: '#f5f1fb', fontSize: 20, bold: true } })
@@ -122,8 +156,9 @@ export function createWhiteboardDocument(title: string, template: WhiteboardTemp
     const direction = add('text', 208, 24, '时间由早到晚')
     Object.assign(doc.nodes.find(item => item.id === direction)!, { width: 220, height: 32, style: { fill: 'transparent', stroke: 'transparent', color: '#cfc2eb', fontSize: 13, bold: true, align: 'right' } })
   } else if (template === 'mindmap') {
-    const root = add('note', 330, 180, '中心主题', { kind: 'mindmap', relation: 'root' })
-    ;['分支一', '分支二', '分支三'].forEach((text, i) => { const child = add('note', 650, 30 + i * 160, text, { kind: 'mindmap', relation: 'child' }, root); doc.connections.push({ id: randomUUID(), pageId, from: root, to: child, fromSide: 'right', toSide: 'left', route: 'elbow', label: '', locked: false }) })
+    const root = add('note', 0, 98, '中心主题', { kind: 'mindmap', relation: 'root' })
+    Object.assign(doc.nodes.at(-1)!, { width: 190, height: 76 })
+    ;['分支一', '分支二', '分支三'].forEach((text, i) => { const child = add('note', 310, i * 112, text, { kind: 'mindmap', relation: 'child' }, root); Object.assign(doc.nodes.at(-1)!, { width: 178, height: 54 }); doc.connections.push({ id: randomUUID(), pageId, from: root, to: child, fromSide: 'right', toSide: 'left', route: 'curved', toHead: 'none', label: '', locked: false }) })
   } else if (template === 'user-story') {
     const fields = [['作为…', 'role'], ['我希望…', 'want'], ['以便…', 'benefit']] as const; const ids = fields.map(([text, field], i) => add('note', i * 220, 0, text, { kind: 'user-story', field })); doc.structures.push({ id: ids[0], type: 'group', title: '用户故事', nodeIds: ids })
   } else if (template === 'service-blueprint') {

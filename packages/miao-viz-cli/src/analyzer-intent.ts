@@ -9,9 +9,9 @@ export function parseIntent(
   const dimensions = fields.filter(f => f.role === 'dimension' || f.role === 'status' || f.role === 'geo' || f.role === 'flag')
   const times = fields.filter(f => f.role === 'time')
 
-  let primaryMeasure = measures[0]?.name
-  let primaryDimension = dimensions[0]?.name
-  let timeField = times[0]?.name
+  let primaryMeasure = mentionedField(raw, measures)
+  let primaryDimension = mentionedField(raw, dimensions)
+  let timeField = mentionedField(raw, times)
   const invalidCorrections: Array<{ key: 'primary_measure' | 'primary_dimension' | 'time_field'; value: string }> = []
 
   if (correctAssumption) {
@@ -44,8 +44,8 @@ export function parseIntent(
   }
 
   const rawLower = raw.toLowerCase()
-  const wantsTrend = /trend|over time|by month|by year/.test(rawLower)
-  const timePeriods = times[0] ? (times[0].timePeriods ?? 0) : 0
+  const wantsTrend = /trend|over time|by month|by year|趋势|同比|环比/.test(rawLower)
+  const timePeriods = times.find(field => field.name === timeField)?.timePeriods ?? 0
   const coverage = (wantsTrend && timePeriods < 3) || invalidCorrections.length > 0 ? 'partial' : 'full'
 
   return { raw: raw || '(no intent specified)', coverage, assumptions, visualTasks: inferVisualTasks(rawLower, fields) }
@@ -72,7 +72,7 @@ function inferVisualTasks(raw: string, fields: AnalyzeField[]): NonNullable<Anal
 }
 
 function parseCorrection(value: string): { key: 'primary_measure' | 'primary_dimension' | 'time_field'; value: string } | null {
-  const match = value.match(/^(primary_measure|primary_dimension|time_field)=([\w-]+)$/)
+  const match = value.match(/^(primary_measure|primary_dimension|time_field)=(.+)$/)
   if (!match) return null
   return { key: match[1] as 'primary_measure' | 'primary_dimension' | 'time_field', value: match[2] }
 }
@@ -90,4 +90,38 @@ function makeAssumption(
     alternatives: candidates.filter(f => f.name !== value).map(f => f.name),
     reason: candidates.length > 1 ? `multiple ${key.replace('primary_', '').replace('_', ' ')} candidates detected` : `single clear ${key.replace('primary_', '').replace('_', ' ')}`
   }
+}
+
+function mentionedField(raw: string, candidates: AnalyzeField[]) {
+  const text = raw.toLowerCase()
+  const matches = candidates.filter(({ name }) => {
+    const key = name.toLowerCase()
+    if (!key) return false
+    for (let i = text.indexOf(key); i >= 0; i = text.indexOf(key, i + 1)) {
+      const embeddedLeft = /[a-z0-9_]$/.test(text.slice(0, i)) && /^[a-z0-9_]/.test(key)
+      const embeddedRight = /[a-z0-9_]$/.test(key) && /^[a-z0-9_]/.test(text.slice(i + key.length))
+      if (!embeddedLeft && !embeddedRight) return true
+    }
+    return false
+  })
+  return matches.length === 1 ? matches[0].name : candidates[0]?.name
+}
+
+// Keep the positions of unrelated field roles stable.
+export function prioritizeFields(fields: AnalyzeField[], intent: AnalyzeContext['intent']) {
+  const result = [...fields]
+  for (const { value, alternatives } of intent.assumptions) {
+    const index = result.findIndex(field => field.name === value)
+    const first = result.findIndex(field => alternatives?.includes(field.name))
+    if (first >= 0 && first < index) {
+      const selected = result[index]
+      for (let i = index - 1, dest = index; i >= first; i--) {
+        if (!alternatives?.includes(result[i].name)) continue
+        result[dest] = result[i]
+        dest = i
+      }
+      result[first] = selected
+    }
+  }
+  return result
 }

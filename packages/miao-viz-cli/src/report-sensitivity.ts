@@ -20,7 +20,7 @@ function classifyColumn(column: ColumnProfile, context?: AnalyzeContext): Sensit
   const analyzed = context?.fields.find(field => field.name === column.name)
   const reasons: string[] = []
   let level: SensitivityLevel = 'safe'
-  if (RESTRICTED_NAME.test(column.name)) {
+  if (RESTRICTED_NAME.test(column.name) || /身份证|银行卡号|密码|密钥/.test(column.name)) {
     level = 'restricted'
     reasons.push('restricted_name_pattern')
   }
@@ -29,7 +29,7 @@ function classifyColumn(column: ColumnProfile, context?: AnalyzeContext): Sensit
     level = 'restricted'
     reasons.push('restricted_semantic_tag')
   }
-  if (level !== 'restricted' && REVIEW_NAME.test(column.name)) {
+  if (level !== 'restricted' && (REVIEW_NAME.test(column.name) || /手机号|联系电话|收件地址|邮箱/.test(column.name))) {
     level = 'review'
     reasons.push('review_name_pattern')
   }

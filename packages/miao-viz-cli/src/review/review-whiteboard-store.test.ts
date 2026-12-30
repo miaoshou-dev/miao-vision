@@ -17,6 +17,9 @@ describe('ReviewWhiteboardStore', () => {
     expect(board.connections).toHaveLength(3)
     expect(board.nodes.filter(item => item.parentId)).toHaveLength(3)
     expect(whiteboardDocumentSchema.safeParse(board).success).toBe(true)
+    expect(board.nodes.every(item => item.style.fontFamily === 'sans-serif')).toBe(true)
+    expect(whiteboardDocumentSchema.safeParse({ ...board, nodes: board.nodes.map(item => ({ ...item, style: { ...item.style, fontFamily: 'serif' } })) }).success).toBe(true)
+    expect(whiteboardDocumentSchema.safeParse({ ...board, nodes: board.nodes.map(item => ({ ...item, style: { ...item.style, fontFamily: 'unknown' } })) }).success).toBe(false)
     const timeline = createWhiteboardDocument('Timeline', 'timeline'), story = createWhiteboardDocument('Story', 'user-story'), blueprint = createWhiteboardDocument('Blueprint', 'service-blueprint')
     expect(timeline.structures[0].nodeIds).toHaveLength(3)
     expect(timeline.nodes.filter(item => item.payload.kind === 'date').every(item => item.payload.kind === 'date' && /^\d{4}-\d{2}-\d{2}$/.test(item.payload.date))).toBe(true)
@@ -24,6 +27,13 @@ describe('ReviewWhiteboardStore', () => {
     expect(blueprint.structures.every(item => item.nodeIds.length === 1 && blueprint.nodes.find(node => node.id === item.nodeIds[0])?.parentId === item.id)).toBe(true)
     expect(whiteboardDocumentSchema.safeParse({ ...board, connections: [{ ...board.connections[0], to: 'missing', end: { x: 0, y: 0 } }] }).success).toBe(false)
     expect(whiteboardDocumentSchema.safeParse({ ...board, structures: [{ id: 'missing', type: 'group', title: 'broken', nodeIds: [] }] }).success).toBe(false)
+    const swot = createWhiteboardDocument('SWOT', 'swot'), flowchart = createWhiteboardDocument('Flowchart', 'flowchart')
+    expect(swot.nodes.filter(item => item.payload.kind === 'swot')).toHaveLength(4)
+    expect(flowchart.nodes.filter(item => item.type === 'shape')).toHaveLength(6)
+    expect(flowchart.connections).toHaveLength(6)
+    expect(flowchart.connections.every(item => item.route === 'elbow')).toBe(true)
+    expect(whiteboardDocumentSchema.safeParse(swot).success).toBe(true)
+    expect(whiteboardDocumentSchema.safeParse(flowchart).success).toBe(true)
   })
 
   // @lat: [[tests#Viewer Whiteboard#Creates validated semantic templates#Shows timeline dates and direction]]
@@ -38,7 +48,7 @@ describe('ReviewWhiteboardStore', () => {
       [160, -178, 200, 108, '阶段三', '2027-01-25']
     ])
     expect(timeline.connections).toHaveLength(1)
-    expect(timeline.connections[0]).toMatchObject({ start: { x: -440, y: 0 }, end: { x: 440, y: 0 }, toHead: 'arrow' })
+    expect(timeline.connections[0]).toMatchObject({ start: { x: -440, y: 0 }, end: { x: 440, y: 0 }, toHead: 'arrow', color: '#c8c8ce', width: 3 })
     expect(timeline.nodes.find(item => item.text === '时间由早到晚')).toMatchObject({ x: 208, y: 24, width: 220 })
   })
 

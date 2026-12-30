@@ -7,6 +7,7 @@ export const projectTaskSchema = z.object({
   task_id: z.string(), title: z.string(), status: projectStatusSchema,
   due_date: z.string().nullable(), start_date: z.string().nullable(), completed_at: z.string().nullable(),
   owner: z.string().nullable(), stage: z.string(), is_milestone: z.boolean(),
+  committed_for: z.string().refine(isProjectDate).optional(),
   next_action: z.string().nullable(), action_due_date: z.string().nullable(), blocker: z.string().nullable(), sourceRow: z.number().int()
 })
 export type ProjectTask = z.infer<typeof projectTaskSchema>
@@ -44,7 +45,11 @@ export function normalizeProjectSnapshot(rows: Record<string, unknown>[], config
     const flag = read('is_milestone')
     if (flag && !['true', 'false', '1', '0'].includes(flag.toLowerCase())) return agentError('PROJECT_FIELD_MAPPING_INVALID', 'Milestone flag must be true/false or 1/0.', { sourceRow, field: config.fields.is_milestone, value: flag })
     if (status === 'done' && !completed_at) warnings.push({ code: 'PROJECT_COMPLETION_DATE_MISSING', taskId: task_id, message: `${title}：未提供完成日期，无法判断本期完成或按期完成。` })
-    tasks.push({ task_id, title, status, start_date, due_date, completed_at, action_due_date, owner: read('owner'), stage: read('stage') ?? '未分组', is_milestone: flag !== null && ['true', '1'].includes(flag.toLowerCase()), next_action: read('next_action'), blocker: read('blocker'), sourceRow })
+    const commitment = read('committed_for')
+    if (commitment && !isProjectDate(commitment)) {
+      return agentError('PROJECT_DATE_INVALID', 'Committed period start must be YYYY-MM-DD.', { sourceRow, field: config.fields.committed_for })
+    }
+    tasks.push({ ...(commitment ? { committed_for: commitment } : {}), task_id, title, status, start_date, due_date, completed_at, action_due_date, owner: read('owner'), stage: read('stage') ?? '未分组', is_milestone: flag !== null && ['true', '1'].includes(flag.toLowerCase()), next_action: read('next_action'), blocker: read('blocker'), sourceRow })
   }
   if (!tasks.some(task => task.due_date && !['done', 'cancelled'].includes(task.status)) && tasks.some(task => !['done', 'cancelled'].includes(task.status))) warnings.push({ code: 'PROJECT_DUE_DATES_UNAVAILABLE', message: '未完成任务均无截止日，逾期判断不可用。' })
   return { schemaVersion: 1, config, period, tasks, warnings }

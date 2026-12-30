@@ -29,3 +29,15 @@ The chart catalog is code-owned and evolves independently of prose docs.
 ## Rendering
 
 [[packages/miao-viz-cli/src/cli-render.ts#runRenderGroup]] dispatches `render report`; [[packages/miao-viz-cli/src/trusted-html-render.ts#renderReportHtmlWithTrust]] produces the HTML artifact. Charts render to SVG via [[packages/miao-viz-cli/src/svg-renderer.ts#renderChartSvg]], and themes resolve through [[packages/miao-viz-cli/src/themes/index.ts#getTheme]]. Output formats are HTML, SVG, PNG, and PDF.
+
+## Question coverage
+
+[[packages/miao-viz-cli/src/analyzer-intent.ts#parseIntent]] prefers an explicit correction or one unambiguous field name per role. [[packages/miao-viz-cli/src/chart-ranking.ts#buildRecommendedPlan]] orders the available chart types by task.
+
+[[packages/miao-viz-cli/src/report-question-coverage.ts#reportQuestionCoverage]] checks grouped evidence and sorted chart references for ranking and trend requests. This diagnostic is separate from numerical verification. [[packages/miao-viz-cli/src/evidence-view-model.ts#buildEvidenceViewModel]] distinguishes preparation counts, evidence-filter counts, and result counts. [[packages/miao-viz-cli/src/data-preparation-lineage.ts#readPreparationLineage]] verifies preparation counts against a hash of the analyzed rows. [[packages/miao-viz-cli/src/evidence-view-model.test.ts]] and [[tests/e2e/evidence-lineage.spec.ts]] cover known and unavailable counts in the report UI.
+
+## Confirmed order preparation
+
+[[packages/miao-viz-cli/src/data-prepare.ts#runPrepare]] writes a new local JSON dataset from an explicit status exclusion and order ID policy. [[packages/miao-viz-cli/src/data-prepare.ts#prepareRows]] removes exact repeated orders and rejects conflicting rows or missing IDs.
+
+The policy can be reused on each period before the standard report workflow. `--lineage-output` saves a count summary tied to the exact prepared rows. Passing it to `data analyze --preparation-lineage` carries verified input, excluded, duplicate, and output counts into the context and report evidence drawer.

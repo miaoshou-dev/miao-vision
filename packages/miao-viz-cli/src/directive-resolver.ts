@@ -7,11 +7,11 @@ export interface EvidenceRef {
 }
 
 // Matches $evidence:<id>.<path> where path is dot/bracket notation
-const EVIDENCE_RE = /\$evidence:([\w-]+)\.([\w.[\]]+)/g
+const EVIDENCE_RE = /\$evidence:([\w-]+)\.([\w\p{L}\p{M}.\[\]]+)/gu
 
 export function parseEvidenceRefs(text: string): EvidenceRef[] {
   const refs: EvidenceRef[] = []
-  const re = new RegExp(EVIDENCE_RE.source, 'g')
+  const re = new RegExp(EVIDENCE_RE.source, EVIDENCE_RE.flags)
   let m: RegExpExecArray | null
   while ((m = re.exec(text)) !== null) {
     const { path } = splitTrailingPunctuation(m[2])
@@ -63,7 +63,7 @@ export function resolveEvidencePath(
 
 // Interpolate all $evidence directives in a string; unknown paths become [?id.path]
 export function resolveDirectives(text: string, evidence: AnalyzeEvidence[]): string {
-  return text.replace(new RegExp(EVIDENCE_RE.source, 'g'), (_, id: string, path: string) => {
+  return text.replace(new RegExp(EVIDENCE_RE.source, EVIDENCE_RE.flags), (_, id: string, path: string) => {
     const split = splitTrailingPunctuation(path)
     const { found, value } = resolveEvidencePath(evidence, id, split.path)
     return `${found ? String(value) : `[?${id}.${split.path}]`}${split.trailing}`

@@ -251,6 +251,12 @@ Options:
   --artifact-root <dir>  Root directory allowed for artifact access (default: cwd)
   --review-url <url>     Attach to an existing 127.0.0.1 Viewer instead of starting one
 `,
+  'data.prepare': `Usage: miao-viz data prepare <file> --policy <policy.json> --output <new.json> [--lineage-output <lineage.json>] [--sheet <name>]
+Prepare a local JSON dataset using confirmed status exclusions and exact order deduplication.
+Policy JSON: {"statusField":"状态","excludeStatuses":["退款"],"orderIdField":"订单编号"}
+Conflicting rows or missing IDs fail for review. The output must not already exist.
+Pass --lineage-output with the generated file to data analyze --preparation-lineage so report evidence can show actual preparation counts.
+`,
   'data.query': `Usage: miao-viz data query <file> [options]
 
 Run an aggregation query against a data file.

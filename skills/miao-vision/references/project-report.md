@@ -38,3 +38,7 @@ Inspect `value.status`, `value.projectBrief` and `review.json` before sharing. `
 Historical reports do not move the latest pointer backward. To correct an existing logical period, use a new safe run ID and `--replaces-run <previous-run-id>` with the same date boundaries; previous artifacts remain intact. Revision branches are rejected. Comparison uses the most recent earlier non-overlapping successful period with matching configuration; superseded revisions are ignored. A baseline needing review is identified in the report.
 
 Use `report info`, `report history` and `report clean` as for ordinary recurring reports. Source material is copied only with `--copy-input`; normalized snapshots and frozen baseline schedules are stored locally regardless, because they are needed for task comparisons. Changing saved configuration or baseline files invalidates their hashes; create a new project for a new task identity or reporting meaning.
+
+### Review a confirmed plan
+
+If the source contains explicitly confirmed delivery periods, map `fields.committed_for` to the column with the target period start in YYYY-MM-DD form. Leave uncommitted cells blank. On update the previous open tasks committed to this start date are matched by task ID. Never infer a commitment from a due date or treat a missing row as completed.

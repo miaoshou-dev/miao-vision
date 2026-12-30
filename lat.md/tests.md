@@ -12,7 +12,7 @@ Tests in [[packages/miao-viz-cli/src]] cover report validation fixes ([[packages
 
 E2E specs exercise the CLI path `profile → render → static artifact checks`.
 
-Specs under [[tests/e2e]] cover deck navigation, PDF/PNG export, poster, evidence lineage, trusted interactive reports, project reports, the review workspace ([[tests/e2e/review-workspace.spec.ts]]), and Deck chart revision candidates ([[tests/e2e/review-chart-revision.spec.ts]]). [[tests/e2e/landing.spec.ts]] checks each installation tab and its current release link. The suite intentionally does not exercise the retired SQL Workspace or Monaco editor.
+Specs under [[tests/e2e]] cover deck navigation, PDF/PNG export, poster, evidence lineage, trusted interactive reports, project reports, the review workspace ([[tests/e2e/review-workspace.spec.ts]]), Deck chart revision candidates ([[tests/e2e/review-chart-revision.spec.ts]]), prepared sales evidence counts ([[tests/e2e/evidence-lineage.spec.ts]]), and recurring template persistence after a Viewer restart ([[tests/e2e/review-sales-period.spec.ts]]). [[tests/e2e/landing.spec.ts]] checks each installation tab and its current release link. The suite intentionally does not exercise the retired SQL Workspace or Monaco editor.
 
 ## Viewer Workspace
 
@@ -40,7 +40,7 @@ Whiteboard tests cover typed semantic documents, durable snapshots, optimistic s
 
 ### Creates validated semantic templates
 
-Template initialization produces editable semantic nodes and connections, and document validation rejects dangling references.
+Template initialization produces editable semantic nodes and connections for consulting layouts including SWOT and flowcharts, and document validation rejects dangling references.
 
 #### Shows quadrant positions and labeled axes
 
@@ -49,6 +49,10 @@ The Eisenhower template places importance vertically and urgency horizontally, w
 #### Shows timeline dates and direction
 
 The timeline template shows a left-to-right arrow, alternating milestone cards, and visible dates for every milestone.
+
+#### Moves parent containers with their contents
+
+Dragging a lane moves all nested nodes by the same canvas delta, preserving their layout inside the parent. Copying a lane with its contents remaps child parent references to the copied lane.
 
 ### Keeps multiple whiteboards accessible
 
@@ -84,7 +88,7 @@ Browser coverage verifies Whiteboard creation and editing, direct return to the 
 
 Template views fit on first open and when a fitted viewport resizes, while the left library sidebar remains available.
 
-Browser tests also cover shape placement and sizing, note collision avoidance, selection toolbar placement, multi-selection alignment and action menus, page switching, refresh recovery, and import/export.
+Browser tests also cover shape placement and sizing, note collision avoidance, selection toolbar placement, keyboard node selection and F2 text editing, multi-selection alignment, grouping and ungrouping, page switching, page rename and reorder, confirmed deletion, refresh recovery, narrow-viewport selection controls, and import/export. Freehand strokes persist with adjustable color and width, short strokes retain document-valid minimum dimensions, and erasing a stroke can be undone. Text edits that exceed the node limit are capped before autosave. New text objects enter editing immediately, and font size, font family, custom text color, left/center/right alignment, and shape outline color and width changes made during editing persist. The text tool also edits text inside existing shapes and saves the shape font size. Canvas nodes and connectors expose accessible names and pressed states, tool and keyboard selection state are announced, keyboard focus supports Enter selection, C-plus-Enter connector creation, and F2 node text editing, and the 500-node fixture verifies offscreen culling and distant-node rendering after pointer and keyboard pan.
 
 ### Snaps moved nodes to nearby alignment guides
 
@@ -134,7 +138,7 @@ The existing Project Whiteboard exposes a same-origin action that copies its bro
 
 Project line endpoints remain selectable and draggable after migration, including reattachment to a note.
 
-Connector route, curve offset, elbow jog, direct curve-handle movement, endpoint style, and label edits persist with the document and emit valid, updated SVG path geometry.
+Connector route, color, width, curve offset, elbow jog, direct curve-handle movement, endpoint style, and label edits persist with the document and export valid, updated SVG geometry.
 
 ### Drags route legs and locks multi-selection
 Moving a connector leg persists a valid manual route. Locking mixed or unlocked multi-selection locks every selected node, and the next action unlocks them together.
@@ -143,4 +147,4 @@ Moving a connector leg persists a valid manual route. Locking mixed or unlocked 
 
 Ten small tasks exercise report questions, ambiguity, missing values, and periodic data, with documented manual scoring.
 
-[[test_data/evaluation]] contains task inputs and expected facts; six cases use public data, including documented modifications, and four use synthetic data. [[scripts/evaluate-report-corpus.mjs]] runs a fixed-block CLI smoke test and saves stage results; it does not measure Agent quality or replace manual evaluation. [[scripts/evaluation-gold.test.mjs]] independently recomputes stored facts; [[scripts/evaluation-project.test.mjs]] exercises a two-period project report. [[scripts/evaluation-recurring.test.mjs]] checks recurring activity totals and newly entered categories using an English-field control. [[scripts/evaluate-adaptive.mjs]] records a catalog-selected technical baseline, and [[scripts/prepare-evaluation.mjs]] prepares task input bundles without answer keys. [[scripts/summarize-evaluation.mjs]] validates completed manual reviews and aggregates facts, evidence, pass counts, and revision rounds. [[test_data/evaluation/baselines/2026-11-09-facts.json]] records a manual fact audit of the catalog baseline, not an Agent evaluation.
+[[test_data/evaluation]] contains task inputs and expected facts; six cases use public data, including documented modifications, and four use synthetic data. [[scripts/evaluate-report-corpus.mjs]] runs a fixed-block CLI smoke test and saves stage results; it does not measure Agent quality or replace manual evaluation. [[scripts/evaluate-sales-workflow.mjs]] records automated three-period CLI stage times and input hashes, separate from human review time. [[test_data/evaluation/sales/automated-cli-baseline.json]] holds three such measured runs and their fact counts. [[scripts/evaluation-gold.test.mjs]] independently recomputes stored facts; [[scripts/evaluation-project.test.mjs]] exercises a two-period project report. [[scripts/evaluation-recurring.test.mjs]] checks recurring activity totals and newly entered categories using an English-field control. [[scripts/evaluate-adaptive.mjs]] records a catalog-selected technical baseline, and [[scripts/prepare-evaluation.mjs]] prepares task input bundles without answer keys. [[scripts/summarize-evaluation.mjs]] validates completed manual reviews and aggregates facts, evidence, pass counts, and revision rounds. [[test_data/evaluation/baselines/2026-11-09-facts.json]] records a manual fact audit of the catalog baseline, not an Agent evaluation.

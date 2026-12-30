@@ -1,3 +1,4 @@
+import { buildRecommendedPlan } from './chart-ranking'
 import type { ColumnProfile, LoadedDataset } from './types'
 import type {
   AnalyzeContext,
@@ -15,7 +16,7 @@ import { BLOCK_REGISTRY, toCatalogBlockEntry } from './report-block-registry'
 import type { BlockMatchContext } from './report-block-registry'
 import { buildTemplateCatalog } from './report-template-registry'
 import { buildClarificationQuestions } from './analyze-clarifications'
-import { parseIntent } from './analyzer-intent'
+import { prioritizeFields, parseIntent } from './analyzer-intent'
 import { CHART_THRESHOLDS } from './chart-catalog-thresholds'
 import { buildDeckCatalog } from './deck-knowledge-registry'
 import { buildSceneCatalog } from './report-scene-registry'
@@ -32,8 +33,9 @@ export interface AnalyzerOptions {
 
 export function analyzeDataset(dataset: LoadedDataset, options: AnalyzerOptions = {}): AnalyzeContext {
   const profile = profileDataset(dataset)
-  const fields = buildAnalyzeFields(profile.columns)
-  const intent = parseIntent(options.intent ?? '', fields, options.correctAssumption)
+  const candidates = buildAnalyzeFields(profile.columns)
+  const intent = parseIntent(options.intent ?? '', candidates, options.correctAssumption)
+  const fields = prioritizeFields(candidates, intent)
   const sampleWarnings = buildSampleWarnings(profile.rows, fields)
   const evidence = runStandardQueries(dataset, fields, sampleWarnings)
   const abEvidence = buildAbTestEvidence(dataset, fields, options.intent ?? '')
@@ -48,7 +50,7 @@ export function analyzeDataset(dataset: LoadedDataset, options: AnalyzerOptions 
   const catalog = buildCatalog(fields, sampleWarnings, profile.rows, evidence, metricCandidates, intent)
   addP0Recommendations(catalog, intent, fields)
   const promptRules = buildPromptRules(catalog.charts, sampleWarnings)
-  const clarificationQuestions = buildClarificationQuestions(fields, options.intent ?? '')
+  const clarificationQuestions = buildClarificationQuestions(fields, options.intent ?? '', dataset.rows)
 
   const context: AnalyzeContext = { intent, fields, evidence, catalog, sampleWarnings, promptRules, metricCandidates, clarificationQuestions }
   Object.assign(context.catalog, buildSceneCatalog({
@@ -67,12 +69,14 @@ function addP0Recommendations(catalog: AnalyzeCatalog, intent: AnalyzeContext['i
   const tasks = intent.visualTasks ?? []
   const recommendations: NonNullable<AnalyzeCatalog['recommendations']> = []
   const push = (family: typeof tasks[number]['family'], chartType: NonNullable<AnalyzeCatalog['recommendations']>[number]['chartType'], variant: string | undefined, score: number, reason: string) => {
+    if (catalog.blockedCharts.some(item => item.type === chartType)) return
+    if (family === 'ranking' && (dimensions[0]?.distinctCount ?? 0) < 2) return
     recommendations.push({ intent: family, chartType, ...(variant ? { variant } : {}), score, reasons: [reason], alternatives: [] })
   }
   for (const task of tasks) {
     if (task.family === 'summary' && measures.length) push(task.family, 'bigvalue', undefined, 0.9, 'quantitative measure detected')
     if ((task.family === 'comparison' || task.family === 'ranking') && dimensions.length && measures.length) push(task.family, 'dot', 'standard', 0.86, 'dimension and quantitative measure detected')
-    if ((task.family === 'comparison' || task.family === 'ranking') && dimensions.length && measures.length) push(task.family, 'bar', 'horizontal', 0.82, 'category comparison is available')
+    if ((task.family === 'comparison' || task.family === 'ranking') && dimensions.length && measures.length) push(task.family, 'bar', 'horizontal', task.family === 'ranking' ? 0.91 : 0.82, 'category comparison is available')
     if (task.family === 'change' && dimensions.length && measures.length >= 2) push(task.family, 'dot', 'dumbbell', 0.92, 'dimension and two comparable measures detected')
     if (task.family === 'change' && dimensions.length && measures.length) push(task.family, 'bar', 'diverging', 0.78, 'signed measure can be compared around zero')
     if (task.family === 'target-attainment' && measures.length >= 2) push(task.family, 'bullet', 'standard', 0.92, 'actual and target measures are available')
@@ -364,7 +368,7 @@ function buildCatalog(
     charts.push('scatter')
   }
 
-  const recommendedPlan = buildRecommendedPlan(charts, fields)
+  const recommendedPlan = buildRecommendedPlan(charts, fields, intent)
 
   const partialCatalog = { charts, blockedCharts, recommendedPlan }
   const matchCtx: BlockMatchContext = { fields, evidence, catalog: partialCatalog, sampleWarnings: warnings, metricCandidates, intent }
@@ -384,30 +388,6 @@ function buildCatalog(
   const templateCatalog = buildTemplateCatalog(matchCtx)
 
   return { charts, blockedCharts, recommendedPlan, blocks, blockedBlocks, ...templateCatalog }
-}
-
-function buildRecommendedPlan(
-  charts: string[],
-  fields: AnalyzeField[]
-): Array<{ type: string; note?: string }> {
-  const plan: Array<{ type: string; note?: string }> = []
-  const measures = fields.filter(f => f.role === 'measure' || f.role === 'score')
-  const dimensions = fields.filter(f => f.role === 'dimension' || f.role === 'status' || f.role === 'geo' || f.role === 'flag')
-  const times = fields.filter(f => f.role === 'time')
-
-  if (charts.includes('bigvalue') && measures.length > 0) {
-    plan.push({ type: 'bigvalue', note: `show ${measures.slice(0, 2).map(f => f.name).join(', ')} as KPI` })
-  }
-  if (charts.includes('bar') && dimensions.length > 0 && measures.length > 0) {
-    plan.push({ type: 'bar', note: `${measures[0].name} by ${dimensions[0].name}, top N` })
-  }
-  if (charts.includes('line') && times.length > 0 && measures.length > 0) {
-    plan.push({ type: 'line', note: `${measures[0].name} over ${times[0].name}` })
-  } else if (charts.includes('bar') && plan.length < 2) {
-    plan.push({ type: 'table', note: 'fallback table for full detail view' })
-  }
-
-  return plan.slice(0, 3)
 }
 
 // ---- Metric candidates ----

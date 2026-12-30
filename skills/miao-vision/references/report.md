@@ -366,3 +366,11 @@ After a successful report, add one optional text action: “想比较版本、�
 ## Project weekly/monthly reports
 
 For complete task snapshots, schedules, milestones and task-level period changes, use [project-report.md](project-report.md). The project workflow uses explicit configuration and period boundaries with the existing report commands; do not map task-count completion to whole-project progress.
+
+### Review and reuse a ranking
+
+Inspect blocking clarification questions before publishing. Confirm repeated order IDs, refunds and amount units with the data owner. Preserve the raw file and apply confirmed preparation rules to every period. A ranking or trend in `spec validate` may include `questionCoverage`. Check any missing evidence or review flags against the original request. This structural check does not establish numerical or business correctness.
+
+In the latest ordinary recurring report, preview a supported bar direction or Top N edit. The default changes this period only. To carry one setting forward, choose the future scope and review both summaries. Earlier temporary edits stay local. Preserve the whole project, including templates and run snapshots. Resolve a changed unit by checking and converting the values before retrying.
+
+Use `miao-viz data prepare input.csv --policy policy.json --output prepared.json --lineage-output prepared-lineage.json` only after the user confirms order grain and excluded statuses. Policy example: `{"statusField":"状态","excludeStatuses":["退款"],"orderIdField":"订单编号"}`. Apply the same policy to each period. Conflicting order rows require review, and output must be a new file. Pass the lineage file to `data analyze prepared.json --preparation-lineage prepared-lineage.json` so the report evidence drawer can show actual input, excluded, duplicate, and prepared row counts. The lineage file is tied to a hash of the prepared rows and fails if those rows change.

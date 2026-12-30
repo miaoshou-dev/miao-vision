@@ -11,7 +11,7 @@ export const projectConfigSchema = z.object({
     task_id: field, title: field, status: field, due_date: field,
     start_date: field.optional(), owner: field.optional(), completed_at: field.optional(),
     stage: field.optional(), is_milestone: field.optional(), next_action: field.optional(),
-    action_due_date: field.optional(), blocker: field.optional()
+    action_due_date: field.optional(), blocker: field.optional(), committed_for: field.optional()
   }).strict(),
   statusMapping: z.record(field, projectStatusSchema).refine(value => Object.keys(value).length > 0, 'Provide explicit status mappings')
 }).strict()

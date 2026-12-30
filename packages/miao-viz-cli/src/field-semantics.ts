@@ -69,7 +69,7 @@ export function inferFieldSemantics(input: FieldSemanticsInput): FieldSemantics 
   if (/(^|_)(rate|ratio|percent|percentage|pct|share)(_|$)/.test(name) || /_%$/.test(name)) tags.push('percentage')
   if (/(^|_)(rank|level|tier|grade)(_|$)/.test(name)) tags.push('ordinal')
 
-  const idByName = /\b(id|uuid|guid|key|code|number|no)\b/.test(name) || /(_id|id)$/.test(name)
+  const idByName = /(?:编号|编码|订单号|学号|工号|流水号|单据号)$/.test(name) || /\b(id|uuid|guid|key|code|number|no)\b/.test(name) || /(_id|id)$/.test(name)
   if (idByName) rationale.push('name matches identifier pattern')
   if (input.uniqueRate >= 0.98 && input.nonNullCount >= 10) rationale.push('unique rate is very high')
 

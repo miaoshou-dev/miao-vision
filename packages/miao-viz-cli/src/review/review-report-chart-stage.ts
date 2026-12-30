@@ -16,7 +16,7 @@ import { captureDeckPublication } from './review-deck-publication'
 const exec = promisify(execFile), hash = (path: string) => createHash('sha256').update(readFileSync(path)).digest('hex')
 
 /** Validate and render a private report chart candidate or publish the exact candidate. */
-export async function stageReportChart(run: ReviewRunSnapshot, store: ReviewStore, root: string, snapshot: ChartSnapshot, doc: AgentReportSpec, options: { preview?: boolean; expectedSpecHash?: string; publicationId?: string }, cliPath = process.argv[1]) {
+export async function stageReportChart(run: ReviewRunSnapshot, store: ReviewStore, root: string, snapshot: Pick<ChartSnapshot, 'chartId' | 'inputHash' | 'contextHash'>, doc: AgentReportSpec, options: { preview?: boolean; expectedSpecHash?: string; publicationId?: string }, cliPath = process.argv[1]) {
   if (!cliPath) throw new Error('CLI 不可用。')
   const { composition: c, verify } = reportSources(run), dir = join(resolve(root), '.miao-viewer', randomUUID()); mkdirSync(dir, { recursive: true })
   const input = join(dir, 'input' + extname(c.sourceInputPath!)), context = join(dir, 'context.json'), profile = join(dir, 'profile.json'), spec = join(dir, 'spec.yaml'), output = join(dir, 'artifact.html')

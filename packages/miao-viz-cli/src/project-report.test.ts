@@ -107,3 +107,20 @@ describe('project snapshot contracts and facts', () => {
     expect(validateProvenance(incorrect, ctx).issues.length).toBeGreaterThan(0)
   })
 })
+
+it('only reviews explicit previous commitments for this period and preserves missing tasks', () => {
+  const mapping = { ...config, fields: { ...config.fields, committed_for: '计划交付周期' } }
+  const baseline = normalizeProjectSnapshot(['A','B','C','D','E'].map(id => ({
+    ...row, task_id:id, 计划交付周期: id === 'D' ? '' : id === 'E' ? '2026-11-01' : period.start
+  })), mapping, {start:'2026-09-24',end:'2026-09-30'})
+  if (isAgentError(baseline)) throw new Error(baseline.message)
+  const current = snapshot([
+    {...row, task_id:'A', status:'done',completed_at:'2026-10-03'},
+    {...row, task_id:'B', due_date:'2026-10-10'},
+    {...row, task_id:'D'}
+  ])
+  const brief = buildProjectPeriodBrief(current,baseline,'prior')
+  expect(brief.commitments?.map(c=>[c.taskId,c.outcome])).toEqual([['A','completed'],['B','delayed'],['C','missing']])
+  expect(brief.commitments?.[2].evidenceRefs).toEqual(['baseline:prior:project_tasks.rows[2]'])
+  expect(renderProjectReportHtml(current,brief)).toContain('缺失待核对')
+})

@@ -9,6 +9,7 @@ Miao Vision is now focused on three product directions around `miao-viz-cli`:
 ## Product Direction
 
 - [Product Overview](./PRODUCT_OVERVIEW.md)
+- [Miao Vision 与原生 Codex 的报告差异化策略](./report-differentiation-strategy.md)
 - [Product Restructure Direction](./miao-viz-product-restructure-direction.md)
 - [Backlog Disposition](./backlog-disposition.md)
 - [Feature Roadmap](./roadmap/FEATURE_ROADMAP.md)

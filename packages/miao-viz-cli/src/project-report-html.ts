@@ -6,6 +6,10 @@ import { buildProjectPeriodBrief, prioritizeTasks, type ProjectPeriodBrief } fro
 
 const text = (value: unknown) => esc(String(value ?? '未提供'))
 const changeLabels: Record<string, string> = { added: '新增', missing: '本期缺失', completed: '相较上期新完成', reopened: '重新打开', status: '状态变化', due_date: '截止日调整', owner: '负责人变更', blocked: '新增阻塞', unblocked: '解除阻塞' }
+const outcomes = {
+  completed: '已兑现', delayed: '延期', missing: '缺失待核对', cancelled: '已取消',
+  pending: '本期未完成', undated: '已完成，日期待核对'
+}
 const boardStatuses = ['todo', 'in_progress', 'blocked', 'done'] as const
 function table(headers: string[], rows: unknown[][]): string {
   return rows.length ? `<div class="project-table-scroll"><table><thead><tr>${headers.map(h => `<th>${text(h)}</th>`).join('')}</tr></thead><tbody>${rows.map(row => `<tr>${row.map(v => `<td>${text(v)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : '<p>暂无事项</p>'
@@ -56,6 +60,7 @@ export function renderProjectReportHtml(snapshot: ProjectSnapshot, brief: Projec
   <section><h2>排期与里程碑</h2>${gantt(prioritizeTasks(dated, snapshot.period.end))}<p class="method">正文最多 15 项，优先展示里程碑、阻塞与逾期。浅色条为首次基准计划，日期点表示仅提供截止日。</p><details><summary>完整排期 · ${dated.length} 项</summary>${full}</details>
   <h3>里程碑</h3>${table(['里程碑', '截止日', '状态', '负责人'], milestones.map(task => [task.title, task.due_date, task.status === 'done' ? '已完成（不等同客户验收）' : isOverdue(task, snapshot.period.end) ? '逾期' : '待完成', task.owner]))}<h3>未排期</h3>${table(['任务', '负责人', '状态'], undated.map(task => [task.title, task.owner, PROJECT_STATUS_LABELS[task.status]]))}</section>
   <section><h2>敏捷看板</h2><div class="project-kanban">${kanbanColumns}</div><p class="method">按当前任务状态分列；逾期按报告截止日计算，完成列默认显示 6 项。取消任务单独排除。</p></section>
+  ${brief.commitments?.length ? `<section><h2>上期承诺核对</h2><p>按上期明确承诺在本期交付的任务核对。缺少完成日期时不判定按期兑现。</p>${table(['任务 ID','上期任务','核对结果'], brief.commitments.map(item => [item.taskId, item.title, outcomes[item.outcome]]))}</section>` : ''}
   <section><h2>状态与本期变化</h2><div class="project-distribution">${distribution}</div><h3>按日期确认的本期完成</h3>${table(['任务', '完成日期', '负责人'], completed.map(task => [task.title, task.completed_at, task.owner]))}<h3>跨期变化</h3>${brief.baselineRunId ? table(['任务', '变化', '上期', '本期'], brief.changes.map(change => [change.title, changeLabels[change.kind], PROJECT_STATUS_LABELS[change.previous ?? ''] ?? change.previous, PROJECT_STATUS_LABELS[change.current ?? ''] ?? change.current])) : '<p>首期报告，尚无跨期比较。</p>'}</section>
   <section><h2>问题与下期行动</h2>${table(['任务', '问题', '负责人', '截止日'], problems.map(task => [task.title, task.status === 'blocked' ? task.blocker ?? '阻塞原因未提供' : '逾期', task.owner, task.due_date]))}<h3>行动清单</h3>${table(['任务', '明确行动', '负责人', '行动截止日'], actions.map(task => [task.title, task.next_action ?? '待补充', task.owner, task.action_due_date]))}</section>
   <details><summary>证据与方法</summary><p>截止日之前仍未完成的任务计为逾期，截止当天不计逾期。完成日期缺失仅表示状态完成。来源行从表头后的第 2 行计数。</p><h3>来源定位</h3><p>本期指标：project_summary.values；任务：project_tasks.rows（按源表顺序）。状态数量：project_states.rows。比较基线：${text(brief.baselineRunId ?? '无')}。任务数量比例不使用估计工时。</p>${table(['任务 ID', '来源行', '任务', '状态', '截止日'], snapshot.tasks.map(task => [task.task_id, task.sourceRow, task.title, PROJECT_STATUS_LABELS[task.status], task.due_date]))}${comparisonSnapshot ? `<h3>比较基线来源</h3>${table(['任务 ID', '来源行', '任务', '状态', '截止日'], comparisonSnapshot.tasks.map(task => [task.task_id, task.sourceRow, task.title, PROJECT_STATUS_LABELS[task.status], task.due_date]))}` : ''}<div class="source project-technical">${text(JSON.stringify({ evidence: evidence ?? { project_summary: metrics, project_tasks: snapshot.tasks }, changes: brief.changes, baselineSchedule: baselineTasks, comparisonSnapshot, fields: snapshot.config.fields }, null, 2))}</div></details></main><script>

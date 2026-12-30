@@ -19,3 +19,9 @@ Sections include a task-count completion ratio, status distribution, Gantt, mile
 Task snapshots require stable IDs and explicit status mappings; no business risk is invented.
 
 Completion ratio is a task-count ratio, not overall project progress; cancelled tasks are excluded. The report never invents owner, deadline, cause, critical path, or forecast. Missing task IDs require review and are not treated as completed. Statuses are [[packages/miao-viz-cli/src/project-config.ts#projectStatusSchema]].
+
+## Confirmed commitments
+
+An optional committed_for column maps an explicit delivery period start. [[packages/miao-viz-cli/src/project-period-brief.ts#buildProjectPeriodBrief]] matches the baseline commitments to current task IDs and preserves evidence references.
+
+Only open baseline tasks committed to the current start date qualify. Missing tasks require review. A done status without a date does not establish on-time delivery. [[packages/miao-viz-cli/src/project-report.test.ts]] checks exclusions and missing IDs.

@@ -18,7 +18,12 @@ export function createDataContract(
 ): DataContract {
   const dependencies = new Set(plan.queries.flatMap(item => queryRecipeFields(item.recipe)).filter(field => field !== '*'))
   const fields = new Map(context.fields.map(field => [field.name, field.type]))
+  const units = dataset.columns.filter(name => /^(单位|金额单位|币种|currency|unit)$/i.test(name)).flatMap(field => {
+    const values = new Set(dataset.rows.map(row => String(row[field] ?? '').trim()))
+    return values.size === 1 && !values.has('') ? [{ field, value: [...values][0] }] : []
+  })
   return {
+    ...(units.length ? { units } : {}),
     schemaVersion: 1,
     requiredFields: Array.from(dependencies).sort().map(name => ({ name, type: fields.get(name) ?? 'unknown' })),
     optionalFields: [],
@@ -29,6 +34,12 @@ export function createDataContract(
 
 export function validateDataContract(dataset: LoadedDataset, contract: DataContract): ContractIssue[] {
   const issues: ContractIssue[] = []
+  for (const {field, value} of contract.units ?? []) {
+    const actual = new Set(dataset.rows.map(row => String(row[field] ?? '').trim()))
+    if (actual.size !== 1 || !actual.has(value)) {
+      issues.push({ field, expected: 'unit:' + value, actual: dataset.columns.includes(field) ? 'unit changed or mixed' : 'missing' })
+    }
+  }
   if (contract.sheet && dataset.sheet !== contract.sheet) {
     issues.push({ expected: `sheet:${contract.sheet}`, actual: dataset.sheet ? `sheet:${dataset.sheet}` : 'missing' })
   }

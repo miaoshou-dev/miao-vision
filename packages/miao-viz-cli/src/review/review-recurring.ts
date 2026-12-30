@@ -1,3 +1,4 @@
+import { periodControls, editPeriod } from './review-period-edit'
 import { createHash, randomUUID } from 'node:crypto'
 import { execFile } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, unlinkSync } from 'node:fs'
@@ -64,7 +65,8 @@ export function details(root: string, id: string, store: ReviewStore) {
     visited.add(runId)
     return runs.filter(run => run.parentRunId === runId && run.artifact).sort((a, b) => a.startedAt.localeCompare(b.startedAt)).flatMap(run => [run.runId, ...children(run.runId)])
   }
-  return { ...item, periods: item.periods.map(period => ({ ...period, versions: [period.runId, ...children(period.runId)].map(runId => runs.find(run => run.runId === runId)).filter(Boolean) })) }
+  const periods = item.periods.map(period => ({ ...period, versions: [period.runId, ...children(period.runId)].map(runId => runs.find(run => run.runId === runId)).filter(Boolean) }))
+  return { ...item, periods, controls: periodControls(join(folder(root),id), periods[0]?.versions.at(-1)) }
 }
 export function periodChanges(root: string, id: string, periodId: string, beforeId: string) {
   const item = read(root, id), period = item.periods.find(value => value.id === periodId), before = item.periods.find(value => value.id === beforeId)
@@ -137,7 +139,11 @@ export async function updateRecurring(root: string, id: string, value: Record<st
       writeReviewData(pending, JSON.stringify({ ...period, inputHash }))
       result = await command(cliPath, ['report', 'update', target, '--input', input, '--period', period.start, '--format', 'html', ...(isProject ? ['--period-start', period.start, '--period-end', period.end] : [])])
     }
-    const context = join(target, 'runs', period.start, 'context.json'), spec = join(target, 'report.yaml')
+    const context = join(target, 'runs', period.start, 'context.json')
+    const manifest = readRunManifest(manifestPath)
+    if (!manifest) throw new Error('无法核对本期运行清单。')
+    const spec = manifest.templateId ? join(target, 'runs', period.start, 'template.json') : join(target, 'report.yaml')
+    if (manifest?.templateId && hashValue(JSON.parse(readFileSync(spec, 'utf8'))) !== manifest.specHash) throw new Error('本期模板已变化。')
     if (isProject) copyFileSync(config, join(directory, 'project-config.json'))
     const sheet = (JSON.parse(readFileSync(join(target, 'data-contract.json'), 'utf8')) as { sheet?: string }).sheet
     writeViewerSnapshot(directory, input, isProject ? { config: join(directory, 'project-config.json'), start: period.start, end: period.end } : undefined, sheet)
@@ -150,5 +156,16 @@ export async function updateRecurring(root: string, id: string, value: Record<st
     save(root, item)
     try { unlinkSync(pending) } catch { /* A stale recovery marker is harmless after registration. */ }
     return details(root, id, store)
+  } finally { locks.delete(id) }
+}
+
+export async function editLatestPeriod(root: string, id: string, body: unknown, store: ReviewStore, cliPath?: string) {
+  if (locks.has(id)) throw new Error('本期正在更新，请稍后重试。')
+  locks.add(id)
+  try {
+    const latest = details(root, id, store).periods[0]
+    const run = latest?.versions.at(-1)
+    if (!run) throw new Error('没有可编辑的版本。')
+    return await editPeriod(root, join(folder(root), id), latest.id, run, store, body, cliPath)
   } finally { locks.delete(id) }
 }

@@ -1,0 +1,118 @@
+{
+  "schemaVersion": 1,
+  "observedOn": "2026-12-30",
+  "measurementKind": "automated CLI stage time only",
+  "runs": [
+    {
+      "group": "miao_vision_cli",
+      "run_id": "2026-12-30T04:23:46.562Z",
+      "input_hashes": [
+        {
+          "file": "1.csv",
+          "sha256": "dc7071af04821aa519ac12b4d2c024f98c8d1c96de2cbf7b197b80d1cc8c8da4"
+        },
+        {
+          "file": "2.csv",
+          "sha256": "0827df9cb62ed320cdb557016748b077c7ce9615930baace1ba5a3931dd51b24"
+        },
+        {
+          "file": "3.csv",
+          "sha256": "ed464bb94867d08bf28f389bfdc4ad1cbd0a85b05ef42dd50c4b05fb55867778"
+        }
+      ],
+      "automated_stage_ms": {
+        "prepare_1": 195,
+        "prepare_2": 205,
+        "prepare_3": 197,
+        "analyze": 248,
+        "profile": 242,
+        "instantiate": 225,
+        "validate": 250,
+        "render": 589,
+        "report_init": 539,
+        "report_update_2": 546,
+        "report_update_3": 593
+      },
+      "automated_total_ms": 3829,
+      "facts_passed": 4,
+      "facts_total": 4,
+      "human_review_seconds": null,
+      "human_edit_seconds": null,
+      "tokens": null
+    },
+    {
+      "group": "miao_vision_cli",
+      "run_id": "2026-12-30T04:23:50.736Z",
+      "input_hashes": [
+        {
+          "file": "1.csv",
+          "sha256": "dc7071af04821aa519ac12b4d2c024f98c8d1c96de2cbf7b197b80d1cc8c8da4"
+        },
+        {
+          "file": "2.csv",
+          "sha256": "0827df9cb62ed320cdb557016748b077c7ce9615930baace1ba5a3931dd51b24"
+        },
+        {
+          "file": "3.csv",
+          "sha256": "ed464bb94867d08bf28f389bfdc4ad1cbd0a85b05ef42dd50c4b05fb55867778"
+        }
+      ],
+      "automated_stage_ms": {
+        "prepare_1": 249,
+        "prepare_2": 244,
+        "prepare_3": 218,
+        "analyze": 233,
+        "profile": 214,
+        "instantiate": 228,
+        "validate": 231,
+        "render": 568,
+        "report_init": 627,
+        "report_update_2": 607,
+        "report_update_3": 603
+      },
+      "automated_total_ms": 4022,
+      "facts_passed": 4,
+      "facts_total": 4,
+      "human_review_seconds": null,
+      "human_edit_seconds": null,
+      "tokens": null
+    },
+    {
+      "group": "miao_vision_cli",
+      "run_id": "2026-12-30T04:23:54.607Z",
+      "input_hashes": [
+        {
+          "file": "1.csv",
+          "sha256": "dc7071af04821aa519ac12b4d2c024f98c8d1c96de2cbf7b197b80d1cc8c8da4"
+        },
+        {
+          "file": "2.csv",
+          "sha256": "0827df9cb62ed320cdb557016748b077c7ce9615930baace1ba5a3931dd51b24"
+        },
+        {
+          "file": "3.csv",
+          "sha256": "ed464bb94867d08bf28f389bfdc4ad1cbd0a85b05ef42dd50c4b05fb55867778"
+        }
+      ],
+      "automated_stage_ms": {
+        "prepare_1": 213,
+        "prepare_2": 225,
+        "prepare_3": 221,
+        "analyze": 235,
+        "profile": 201,
+        "instantiate": 209,
+        "validate": 220,
+        "render": 564,
+        "report_init": 538,
+        "report_update_2": 556,
+        "report_update_3": 535
+      },
+      "automated_total_ms": 3717,
+      "facts_passed": 4,
+      "facts_total": 4,
+      "human_review_seconds": null,
+      "human_edit_seconds": null,
+      "tokens": null
+    }
+  ]
+}

@@ -82,7 +82,7 @@ export function renderStaticHtml(
   const theme = getTheme(themeOverride ?? spec.theme)
   const title = spec.title ?? 'Miao Vision Report'
   const interactive = shouldEnableInteractiveRuntime(spec, interactiveOptions)
-  const evidenceModel = buildEvidenceViewModel(spec, interactiveOptions.context, interactiveOptions.coverage)
+  const evidenceModel = buildEvidenceViewModel(spec, interactiveOptions.context, interactiveOptions.coverage, rows)
 
   const header = theme.layout === 'editorial'
     ? renderEditorialHeader(title, spec.description, profile)
@@ -300,7 +300,7 @@ function evidenceScript(model: EvidenceViewModel): string {
       var viewText=view?Array.from(view.children).map(function(node){return node.textContent.trim();}).filter(Boolean).join(' · '):'';
       var current=(currentValue?'Displayed value: '+currentValue.textContent+'. ':'')+
         (view ? viewText+(container?'':' — filter not applied to this published claim.') : 'Published evidence; no active runtime filters.');
-      content.innerHTML='<h3>'+esc(item.label)+'</h3><div class="evidence-summary"><p>'+esc(item.explanation)+'</p><p>'+esc(item.scope)+'</p><p class="evidence-verified">'+esc(item.verification)+'</p></div><div class="evidence-current"><b>Current view</b><br>'+esc(current)+'</div><details class="evidence-technical"><summary>Technical details</summary><dl class="evidence-meta">'+row('Evidence ID',item.evidenceIds)+row('Original query',item.query)+row('Source fields',item.fields)+row('Applied filters',item.filters)+row('Result count',item.sampleSize)+row('Validation rule',item.check)+row('Data path',item.derivedFrom)+'</dl></details>';
+      content.innerHTML='<h3>'+esc(item.label)+'</h3><div class="evidence-summary"><p>'+esc(item.explanation)+'</p><p>'+esc(item.scope)+'</p><p class="evidence-verified">'+esc(item.verification)+'</p></div><div class="evidence-current"><b>Current view</b><br>'+esc(current)+'</div><details class="evidence-technical"><summary>Technical details</summary><dl class="evidence-meta">'+row('Evidence ID',item.evidenceIds)+row('Original query',item.query)+row('Source fields',item.fields)+row('Applied filters',item.filters)+row('Rows before → after filtering',item.recordCounts)+row('Business definition','Confirm separately with the data owner')+row('Result count',item.sampleSize)+row('Validation rule',item.check)+row('Data path',item.derivedFrom)+'</dl></details>';
       drawer.hidden=false; drawer.querySelector('.evidence-close').focus();
     }
     document.addEventListener('click',function(event){var trigger=event.target.closest('[data-evidence-key]');if(trigger)openEvidence(trigger.dataset.evidenceKey,trigger);});

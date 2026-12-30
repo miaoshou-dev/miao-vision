@@ -31,6 +31,7 @@ export async function createRun(
   spec: AgentReportSpec,
   period: string,
   options: {
+    template?: { id: string; doc: AgentReportSpec }
     copyInput: boolean
     inputPath: string
     formats: Array<'html' | 'pdf'>
@@ -52,10 +53,12 @@ export async function createRun(
     : null
   const review = outcomeBrief ? evaluateReportReview(outcomeBrief, [], options.reviewReasons) : null
   const provenance = validateProvenance(spec, context)
+  if (options.template) atomicWriteJson(join(runRoot, 'template.json'), options.template.doc)
   const manifestData = {
+    ...(options.template ? { templateId: options.template.id } : {}),
     id: period, status: 'running' as const,
     input: { path: resolve(options.inputPath), sha256: inputHash, ...(dataset.sheet ? { sheet: dataset.sheet } : {}) },
-    projectVersion: project.projectVersion, inputHash, specHash: project.specHash,
+    projectVersion: project.projectVersion, inputHash, specHash: options.template ? hashValue(options.template.doc) : project.specHash,
     evidencePlanHash: project.evidencePlanHash, evidenceResultHash: hashValue(context.evidence),
     lineageHash: hashValue({
       charts: spec.charts.map(chart => chart.provenance),

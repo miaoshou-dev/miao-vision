@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { VisualIntentFamily, VizType } from './types'
+import { dataPreparationSchema, type DataPreparationLineage } from './data-preparation-lineage'
 import { MVP_CHART_TYPES } from './spec-schema'
 import { queryRecipeSchema, type QueryRecipe } from './query-recipe'
 import { blockedSceneEntrySchema, catalogSceneEntrySchema, type BlockedSceneEntry, type CatalogSceneEntry, type CatalogSceneSummary } from './context-scene-schema'
@@ -199,7 +200,7 @@ export interface AnalyzeContext {
   promptRules: string[]
   metricCandidates?: MetricCandidate[]
   clarificationQuestions?: ClarificationQuestion[]
-  poster?: PosterContext
+  poster?: PosterContext; dataPreparation?: DataPreparationLineage
 }
 
 export interface CompactAnalyzeContext {
@@ -240,7 +241,7 @@ export interface CompactAnalyzeContext {
   warnings: Array<[string, string]>
   promptRules?: string[]
   clarificationQuestions: Array<[string, string, string[], boolean, ClarificationQuestion['appliesTo']]>
-  poster?: CompactPosterContext
+  poster?: CompactPosterContext; dataPreparation?: DataPreparationLineage
 }
 
 // Zod runtime schema — used by validate --context to verify the file format
@@ -425,7 +426,7 @@ export const analyzeContextSchema: z.ZodType<AnalyzeContext> = z.object({
   promptRules: z.array(z.string()),
   metricCandidates: z.array(metricCandidateSchema).optional(),
   clarificationQuestions: z.array(clarificationQuestionSchema).optional()
-  ,poster: posterContextSchema.optional()
+  ,poster: posterContextSchema.optional(), dataPreparation: dataPreparationSchema.optional()
 })
 
 export const compactAnalyzeContextSchema: z.ZodType<CompactAnalyzeContext> = z.object({
@@ -492,7 +493,7 @@ export const compactAnalyzeContextSchema: z.ZodType<CompactAnalyzeContext> = z.o
   warnings: z.array(z.tuple([z.string(), z.string()])),
   promptRules: z.array(z.string()).optional(),
   clarificationQuestions: z.array(z.tuple([z.string(), z.string(), z.array(z.string()), z.boolean(), z.enum(['measure', 'dimension', 'time', 'template'])])),
-  poster: compactPosterContextSchema.optional()
+  poster: compactPosterContextSchema.optional(), dataPreparation: dataPreparationSchema.optional()
 })
 
 export { fromCompactAnalyzeContext, parseAnalyzeContext, toCompactAnalyzeContext } from './context-compact'

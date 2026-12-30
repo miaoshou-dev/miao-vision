@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+import { runPrepare } from './data-prepare'
+import { readPreparationLineage } from './data-preparation-lineage'
+import { reportQuestionCoverage } from './report-question-coverage'
 import packageJson from '../package.json'
 import { agentError, isAgentError } from './errors'
 import { profileDataset, profileSummary } from './data-profiler'
@@ -90,6 +93,9 @@ async function runData(args: CliArgs): Promise<void> {
       printJson(result)
       return
     }
+    case 'prepare':
+      printJson(runPrepare(args))
+      return
     case 'query':
       printJson(runQuery(args))
       return
@@ -219,6 +225,7 @@ function runValidate(args: CliArgs): unknown {
   }
 
   const warnings = collectValidationWarnings(result.value, profile, context)
+  const questionCoverage = context ? reportQuestionCoverage(result.value, context) : undefined
   const visualDiversityIssues = collectVisualDiversityIssues(result.value, context)
 
   // --strict: blockedChart violations become hard errors (T26)
@@ -272,11 +279,11 @@ function runValidate(args: CliArgs): unknown {
   if (args.flags['patch-hints'] === true) {
     const warningPatches = collectWarningPatches(result.value)
     if (warningPatches.length > 0) {
-      return { ok: true, value: result.value, warnings, visualDiversityIssues, coverage, warningPatches }
+      return { ok: true, value: result.value, warnings, visualDiversityIssues, coverage, questionCoverage, warningPatches }
     }
   }
 
-  return { ok: true, value: result.value, warnings, visualDiversityIssues, coverage }
+  return { ok: true, value: result.value, warnings, visualDiversityIssues, coverage, questionCoverage }
 }
 
 function runQuery(args: CliArgs): unknown {
@@ -322,6 +329,14 @@ async function runAnalyze(args: CliArgs): Promise<void> {
 
   const context = analyzeProjectFlags(analyzed, dataset.value, args)
   if (isAgentError(context)) { printJson(fail(context)); return }
+  const preparationLineage = stringFlag(args, 'preparation-lineage')
+  if (preparationLineage) {
+    try { context.dataPreparation = readPreparationLineage(preparationLineage, dataset.value.rows) }
+    catch (error) {
+      printJson(fail(agentError('PREPARATION_LINEAGE_INVALID', error instanceof Error ? error.message : String(error))))
+      return
+    }
+  }
   const value = args.flags['compact'] === true ? toCompactAnalyzeContext(context) : context
   const result = { ok: true, value }
   await publishStandaloneResult(args, 'analyzed', result, 'Analyze context created.')

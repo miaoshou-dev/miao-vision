@@ -64,6 +64,7 @@ export function toCompactAnalyzeContext(ctx: AnalyzeContext): CompactAnalyzeCont
       q.blocking,
       q.appliesTo
     ]),
+    ...(ctx.dataPreparation ? { dataPreparation: ctx.dataPreparation } : {}),
     ...(ctx.poster ? { poster: toCompactPosterContext(ctx.poster) } : {})
   }
 }
@@ -165,6 +166,7 @@ export function fromCompactAnalyzeContext(ctx: CompactAnalyzeContext): AnalyzeCo
       blocking,
       appliesTo
     })),
+    ...(ctx.dataPreparation ? { dataPreparation: ctx.dataPreparation } : {}),
     ...(ctx.poster ? { poster: fromCompactPosterContext(ctx.poster) } : {})
   }
 }

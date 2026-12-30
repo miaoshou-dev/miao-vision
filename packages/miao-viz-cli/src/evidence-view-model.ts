@@ -1,3 +1,5 @@
+import { recipeFilter } from './query-recipe'
+import { applyFilter } from './data-query'
 import { collectProvenanceObjects } from './provenance-normalize'
 import type { AnalyzeContext, AnalyzeEvidence } from './context-schema'
 import type { AgentReportSpec } from './types'
@@ -14,6 +16,7 @@ export interface EvidenceViewItem {
   query: string[]
   fields: string[]
   filters: string[]
+  recordCounts: string[]
   sampleSize?: number
   verified: boolean
   explanation: string
@@ -31,9 +34,25 @@ export interface EvidenceViewModel {
 export function buildEvidenceViewModel(
   spec: AgentReportSpec,
   context?: AnalyzeContext,
-  coverage?: ProvenanceCoverage
+  coverage?: ProvenanceCoverage,
+  rows?: Record<string, unknown>[]
 ): EvidenceViewModel {
   if (!context) return { verified: false, coverage, items: [], appendix: [] }
+  const counts = new Map<string, string>()
+  function recordCount(item: AnalyzeEvidence) {
+    const preparation = context.dataPreparation
+    const prepared = preparation
+      ? `${preparation.inputRows} → ${preparation.outputRows} prepared (${preparation.excludedRows} excluded, ${preparation.duplicateRows} duplicates)`
+      : undefined
+    if (!rows || !item.recipe || item.recipe.project) return `${item.id}: ${prepared ?? 'unknown'}`
+    const filter = recipeFilter(item.recipe)
+    if (filter && !counts.has(filter)) {
+      const result = applyFilter(rows, filter)
+      counts.set(filter, result.ok ? String(result.rows.length) : 'unknown')
+    }
+    const evidenceCount = `${rows.length} → ${filter ? counts.get(filter) : rows.length} after evidence filters`
+    return `${item.id}: ${prepared ? `${prepared}; ${evidenceCount}` : evidenceCount}`
+  }
   const objects = collectProvenanceObjects(spec)
   const evidenceNumber = new Map<string, number>()
   const items = objects.map((object, index): EvidenceViewItem => {
@@ -56,6 +75,7 @@ export function buildEvidenceViewModel(
       filters: evidence.flatMap(item => (item.recipe?.filters ?? []).map(filter =>
         `${filter.field} ${filter.operator} ${String(filter.value)}`
       )),
+      recordCounts: evidence.map(recordCount),
       sampleSize: evidence.reduce((sum, item) => sum + evidenceSize(item), 0) || undefined,
       verified: Boolean(
         coverage?.objectCoverage === 1 &&

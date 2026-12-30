@@ -7,6 +7,7 @@ const fieldType = z.enum(['number', 'string', 'date', 'boolean', 'unknown'])
 
 export const dataContractSchema = z.object({
   schemaVersion: z.literal(1),
+  units: z.array(z.object({ field: z.string(), value: z.string() })).optional(),
   requiredFields: z.array(z.object({ name: z.string(), type: fieldType })),
   optionalFields: z.array(z.object({ name: z.string(), type: fieldType })).default([]),
   sheet: z.string().optional(),
@@ -37,6 +38,7 @@ export const projectSchema = z.union([projectV1Schema, projectV2Schema, projectV
 export type ReportProject = z.infer<typeof projectSchema>
 
 const runManifestBaseSchema = z.object({
+  templateId: z.string().regex(/^[a-f0-9]{64}$/).optional(),
   id: z.string().min(1),
   status: z.enum(['running', 'ready', 'needs_review', 'failed']),
   input: z.object({ path: z.string(), sha256: z.string(), sheet: z.string().optional(), copiedPath: z.string().optional() }),

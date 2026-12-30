@@ -8,7 +8,7 @@ import type { AgentError, AgentOutputFormat, AgentReportSpec, DataProfile } from
 const GROUPS = new Set(['data', 'spec', 'deck', 'report', 'render', 'artifact', 'review', 'diagnose'])
 
 const GROUP_SUBCOMMANDS: Record<string, Set<string>> = {
-  data:   new Set(['profile', 'query', 'analyze']),
+  data:   new Set(['profile', 'query', 'analyze', 'prepare']),
   spec:   new Set(['validate', 'catalog', 'block', 'template', 'scene', 'summary', 'diff', 'inspect', 'interaction']),
   deck:   new Set(['analyze', 'validate', 'instantiate']),
   report: new Set(['init', 'update', 'info', 'history', 'clean']),

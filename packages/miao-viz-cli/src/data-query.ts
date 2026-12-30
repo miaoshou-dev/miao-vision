@@ -76,7 +76,7 @@ function parseMeasures(measure: string): ParsedMeasure[] | AgentError {
 
   for (const part of parts) {
     // Match: fn(field) as alias   OR   fn(field)
-    const match = part.match(/^(\w+)\(([^)]+)\)(?:\s+as\s+(\w+))?$/i)
+    const match = part.match(/^(\w+)\(([^)]+)\)(?:\s+as\s+([\w\p{L}\p{M}]+))?$/iu)
     if (!match) {
       return agentError(
         'QUERY_INVALID_MEASURE',
@@ -109,12 +109,12 @@ interface ParsedFilter {
 
 function parseFilter(filter: string): ParsedFilter | null {
   // Order matters: check two-char operators before single-char
-  const match = filter.match(/^(\w+)\s*(>=|<=|>|<|=)\s*(.+)$/)
+  const match = filter.match(/^([\w\p{L}\p{M}]+)\s*(>=|<=|>|<|=)\s*(.+)$/u)
   if (!match) return null
   return { col: match[1], op: match[2] as FilterOp, val: match[3].trim() }
 }
 
-function applyFilter(
+export function applyFilter(
   rows: Record<string, unknown>[],
   filter: string
 ): { ok: true; rows: Record<string, unknown>[] } | { ok: false; error: AgentError } {

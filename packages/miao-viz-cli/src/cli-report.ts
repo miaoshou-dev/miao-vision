@@ -1,3 +1,4 @@
+import { activeTemplate } from './report-template-version'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import * as YAML from 'yaml';
@@ -150,7 +151,9 @@ async function reportUpdate(args: CliArgs): Promise<unknown> {
         : issue.expected.startsWith('sheet:')
           ? [{ op: 'replace', path: '/input/sheet', value: issue.expected.slice('sheet:'.length) }]
           : []),
-      repairs: contractIssues.map(issue => issue.actual === 'missing'
+      repairs: contractIssues.map(issue => issue.expected.startsWith('unit:')
+        ? `Verify and convert source amounts to ${issue.expected.slice(5)} before updating. Do not just rename the unit.`
+        : issue.actual === 'missing'
         ? `Map '${issue.candidates?.[0] ?? 'a compatible source field'}' to required field '${issue.field ?? issue.expected}'.`
         : issue.expected.startsWith('sheet:')
           ? `Select saved ${issue.expected}.`
@@ -187,9 +190,18 @@ async function reportUpdate(args: CliArgs): Promise<unknown> {
       repairHint: 'Create a new report project version so the metric and lineage change is explicit.'
     }))
   }
-  const validation = verifySpec(normalized, dataset.value, context)
+  let template
+  try {
+    template = activeTemplate(loaded.root, normalized, currentPlanHash)
+  } catch (error) {
+    return fail(agentError('REPORT_LINEAGE_CONTRACT_CHANGED', 'Cannot verify saved template.', {
+      detail: String(error), repairHint: 'Restore the recorded template and its parent versions.'
+    }))
+  }
+  const validation = verifySpec(template.doc, dataset.value, context)
   if (isAgentError(validation)) return failedRun(loaded.root, loaded.project, dataset.value, input, period, validation)
   return createRun(loaded.root, loaded.project, dataset.value, context, validation, period, {
+    ...(template.id !== currentSpecHash ? { template } : {}),
     copyInput: args.flags['copy-input'] === true, inputPath: input,
     formats: parseReportFormats(stringFlag(args, 'format')),
     pdfTimeout: Number(stringFlag(args, 'pdf-timeout') ?? 30_000),

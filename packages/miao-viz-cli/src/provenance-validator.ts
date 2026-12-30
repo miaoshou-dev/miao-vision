@@ -232,7 +232,7 @@ function validExemption(object: ProvenanceObject): boolean {
 }
 
 function exactPath(raw: string): { id: string; path: string } | null {
-  const match = raw.match(/^\$evidence:([\w-]+)\.([\w.[\]]+)$/)
+  const match = raw.match(/^\$evidence:([\w-]+)\.([\w\p{L}\p{M}.\[\]]+)$/u)
   return match ? { id: match[1], path: match[2] } : null
 }
 
