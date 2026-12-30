@@ -62,6 +62,7 @@
     "eval:project": "npm run build:cli && node --test scripts/evaluation-project.test.mjs",
     "eval:recurring": "npm run build:cli && node --test scripts/evaluation-recurring.test.mjs",
     "eval:sales-workflow": "node scripts/evaluate-sales-workflow.mjs",
+    "eval:sales-summarize": "node scripts/summarize-sales-evaluation.mjs",
     "eval:adaptive": "npm run build:cli && node scripts/evaluate-adaptive.mjs",
     "eval:prepare": "node scripts/prepare-evaluation.mjs",
     "eval:prepare:test": "node --test scripts/prepare-evaluation.test.mjs",

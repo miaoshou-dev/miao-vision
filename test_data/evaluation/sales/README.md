@@ -13,3 +13,5 @@
 复制 `run-log-template.csv` 为每轮记录文件。未测字段保持为空。至少完成三轮独立运行后再汇总，人工复核秒数、修改秒数和各期人工总耗时必须来自观察记录，不能用自动化测试时间代填。
 
 `npm run eval:sales-workflow` 可复跑 Miao Vision CLI 的三期完整路径，并输出输入哈希、自动化阶段耗时和事实断言结果。三轮自动化运行记录在 `automated-cli-baseline.json`。这是技术基线，只代表 CLI 与进程时间，不填充人工复核时间、人工修改时间或原生 Codex 结果。
+
+真实对照记录填写到模板副本后，可用 `npm run eval:sales-summarize -- completed-runs.csv summary.json` 校验两组各三轮、相同输入哈希、完整人工时间和事实结果，再计算总人工时间及首次报告时间中位数。

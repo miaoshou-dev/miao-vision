@@ -57,10 +57,12 @@ const factOutput = execFileSync(process.execPath, ['--test', 'scripts/evaluation
 const factsTotal = Number(factOutput.match(/ℹ tests (\d+)/)?.[1] ?? 0)
 const factsPassed = Number(factOutput.match(/ℹ pass (\d+)/)?.[1] ?? 0)
 const totalMs = Object.values(stages).reduce((sum, value) => sum + value, 0)
+const inputHashes = inputs.map(input => ({ file: input.split('/').at(-1), sha256: createHash('sha256').update(readFileSync(input)).digest('hex') }))
 const record = {
   group: 'miao_vision_cli',
   run_id: new Date().toISOString(),
-  input_hashes: inputs.map(input => ({ file: input.split('/').at(-1), sha256: createHash('sha256').update(readFileSync(input)).digest('hex') })),
+  input_hash: createHash('sha256').update(JSON.stringify(inputHashes)).digest('hex'),
+  input_hashes: inputHashes,
   automated_stage_ms: stages,
   automated_total_ms: totalMs,
   facts_passed: factsPassed,
